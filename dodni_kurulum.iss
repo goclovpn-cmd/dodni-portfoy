@@ -1,6 +1,6 @@
-[Setup]
+﻿[Setup]
 AppName=DODNI Portföy Yönetimi
-AppVersion=1.2
+AppVersion=1.3
 DefaultDirName={localappdata}\Programs\DODNI Portfoy Yonetimi
 DefaultGroupName=DODNI Portföy Yönetimi
 PrivilegesRequired=lowest
@@ -8,7 +8,7 @@ SetupIconFile=dodni.ico
 UninstallDisplayIcon={app}\dodni.exe
 InfoBeforeFile=yasal_uyari.txt
 OutputDir=Kurulum_Ciktisi
-OutputBaseFilename=DODNI_Portfoy_Yonetimi_Kurulum_v1.2
+OutputBaseFilename=DODNI_Portfoy_Yonetimi_Kurulum_v1.3
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern

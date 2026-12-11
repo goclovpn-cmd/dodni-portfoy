@@ -1,6 +1,6 @@
-import sys, os, traceback, json, zipfile, time, ssl
+import sys, os, traceback, json, zipfile, time, ssl, base64
 import urllib.request, urllib.error
-from datetime import datetime, timezone
+from datetime import datetime, date, timezone, timedelta
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGridLayout, QLabel, QLineEdit, QPushButton, QComboBox, QDateEdit, QListWidget,
     QListWidgetItem, QGroupBox, QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog,
@@ -45,8 +45,66 @@ def iso_zaman_tr(iso_str):
         return iso_str
 
 
+# Türkiye 2016'dan beri yaz/kış saati uygulamıyor: sabit UTC+3
+TR_SAAT = timezone(timedelta(hours=3))
+
+
+def uygulama_dizini():
+    return os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
+
+
+def hata_yakalayici_kur(log_dizini):
+    """PyQt5'te slotlardaki yakalanmamış hatalar uygulamayı kapatır; bunun yerine kaydet ve kullanıcıya göster."""
+    log_yolu = os.path.join(log_dizini, "hata_log.log")
+
+    def yakala(exc_type, exc, tb):
+        if issubclass(exc_type, KeyboardInterrupt):
+            sys.__excepthook__(exc_type, exc, tb)
+            return
+        metin = "".join(traceback.format_exception(exc_type, exc, tb))
+        try:
+            os.makedirs(log_dizini, exist_ok=True)
+            with open(log_yolu, "a", encoding="utf-8") as f:
+                f.write(f"\n===== {datetime.now().strftime('%d.%m.%Y %H:%M:%S')} =====\n{metin}")
+        except Exception:
+            pass
+        try:
+            app = QApplication.instance()
+            if app is not None and QThread.currentThread() == app.thread():
+                QMessageBox.critical(
+                    None, "Beklenmeyen Hata",
+                    "İşlem sırasında beklenmeyen bir hata oluştu. Kayıtlı verileriniz korunmuştur.\n\n"
+                    f"{exc_type.__name__}: {exc}\n\nAyrıntılar: {log_yolu}"
+                )
+        except Exception:
+            pass
+
+    sys.excepthook = yakala
+
+
+def _dpapi(veri, sifrele):
+    """Windows DPAPI ile veriyi mevcut Windows kullanıcısına bağlı olarak şifreler / çözer."""
+    import ctypes
+    from ctypes import wintypes
+
+    class BLOB(ctypes.Structure):
+        _fields_ = [("cbData", wintypes.DWORD), ("pbData", ctypes.POINTER(ctypes.c_char))]
+
+    tampon = ctypes.create_string_buffer(veri, len(veri))
+    giris = BLOB(len(veri), ctypes.cast(tampon, ctypes.POINTER(ctypes.c_char)))
+    cikis = BLOB()
+    crypt32 = ctypes.windll.crypt32
+    fonk = crypt32.CryptProtectData if sifrele else crypt32.CryptUnprotectData
+    if not fonk(ctypes.byref(giris), None, None, None, None, 0x01, ctypes.byref(cikis)):
+        raise OSError("DPAPI işlemi başarısız.")
+    try:
+        return ctypes.string_at(cikis.pbData, cikis.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(ctypes.cast(cikis.pbData, ctypes.c_void_p))
+
+
 def seans_acik_mi():
-    simdi = datetime.now()
+    simdi = datetime.now(TR_SAAT)
     if simdi.weekday() >= 5:
         return False
     dakika = simdi.hour * 60 + simdi.minute
@@ -71,8 +129,15 @@ class SupabaseClient:
             if os.path.exists(self.session_file):
                 with open(self.session_file, encoding="utf-8") as f:
                     data = json.load(f)
-                    if isinstance(data, dict) and data.get("access_token") and data.get("user_id"):
-                        return data
+                eski_duz_metin = False
+                if isinstance(data, dict) and data.get("format") == "dpapi":
+                    data = json.loads(_dpapi(base64.b64decode(data["veri"]), sifrele=False).decode("utf-8"))
+                else:
+                    eski_duz_metin = True
+                if isinstance(data, dict) and data.get("access_token") and data.get("user_id"):
+                    if eski_duz_metin and sys.platform == "win32":
+                        self._oturum_kaydet(data)  # eski düz metin oturumu şifreli biçime taşı
+                    return data
         except Exception:
             pass
         return None
@@ -84,9 +149,16 @@ class SupabaseClient:
                 if os.path.exists(self.session_file):
                     os.remove(self.session_file)
             else:
+                kayit = data
+                if sys.platform == "win32":
+                    try:
+                        sifreli = _dpapi(json.dumps(data, ensure_ascii=False).encode("utf-8"), sifrele=True)
+                        kayit = {"format": "dpapi", "veri": base64.b64encode(sifreli).decode("ascii")}
+                    except Exception:
+                        kayit = data
                 gecici = self.session_file + ".tmp"
                 with open(gecici, "w", encoding="utf-8") as f:
-                    json.dump(data, f, ensure_ascii=False, indent=2)
+                    json.dump(kayit, f, ensure_ascii=False, indent=2)
                 os.replace(gecici, self.session_file)
         except Exception:
             pass
@@ -323,11 +395,16 @@ class BulutDialog(QDialog):
             else:
                 QMessageBox.information(self, "Kayıt Başarılı", "Hesabınız oluşturuldu. Şimdi Giriş Yap butonuna basabilirsiniz.")
         except Exception as e:
-            QMessageBox.warning(self, "Kayıt Hatası", str(e))
+            hata = str(e)
+            if "Database error" in hata or "invite" in hata.lower() or "davet" in hata.lower():
+                hata = "Davet kodu geçersiz, pasif veya kullanım limiti dolmuş."
+            QMessageBox.warning(self, "Kayıt Hatası", hata)
 
 
 class PortfoyMotoru:
     """PyQt5 arayüzünden tamamen bağımsız veri okuma/yazma, hesaplama ve yedekleme katmanı."""
+    YEDEK_DOSYALARI = ("kasa.txt", "sntlst.txt", "datac.txt", "komisyon.txt", "tema.txt", "alarmlar.txt")
+
     def __init__(self, base_dir):
         self.d_dir = os.path.join(base_dir, "data")
         self.f_kasa = os.path.join(self.d_dir, "kasa.txt")
@@ -336,6 +413,7 @@ class PortfoyMotoru:
         self.f_kom = os.path.join(self.d_dir, "komisyon.txt")
         self.f_tema = os.path.join(self.d_dir, "tema.txt")
         self.f_alarm = os.path.join(self.d_dir, "alarmlar.txt")
+        self.f_alarm_durum = os.path.join(self.d_dir, "alarm_durum.json")
         self.f_sb_session = os.path.join(self.d_dir, "sb_session.json")
         self._id_sayac = 0
 
@@ -375,6 +453,34 @@ class PortfoyMotoru:
             return datetime.strptime(tar_str.strip(), "%d-%m-%Y").date()
         except Exception:
             return None
+
+    @staticmethod
+    def _kronolojik(islemler):
+        """İşlemleri tarih sırasına koyar; aynı gündekiler giriş sırasını korur."""
+        return sorted(islemler, key=lambda x: (x.get("tarih_dt") or date.min, x.get("idx", 0)))
+
+    def _anlik_al(self):
+        """Geri yükleme hatasında dönülebilmesi için veri dosyalarının bellekte kopyasını alır."""
+        snap = {}
+        for ad in self.YEDEK_DOSYALARI:
+            yol = os.path.join(self.d_dir, ad)
+            try:
+                with open(yol, encoding="utf-8") as f:
+                    snap[yol] = f.read()
+            except FileNotFoundError:
+                snap[yol] = None
+        return snap
+
+    def _anlik_geri_koy(self, snap):
+        for yol, icerik in snap.items():
+            try:
+                if icerik is None:
+                    if os.path.exists(yol):
+                        os.remove(yol)
+                else:
+                    self._atomik_yaz(yol, icerik)
+            except Exception:
+                pass
 
     def _satirlari_oku(self, yol):
         try:
@@ -621,12 +727,27 @@ class PortfoyMotoru:
 
         pf = {}
         uyarilar = []
-        for x in islemler:
+        for x in self._kronolojik(islemler):
             _, uyari = self._pozisyon_guncelle(pf, x)
             if uyari:
                 uyarilar.append(uyari)
 
         return bakiye, pf, islemler, kasalar, uyarilar
+
+    def uyarilari_simule(self, ek=None, haric_ref=None):
+        """Bir işlem eklendiğinde / silindiğinde oluşacak lot tutarsızlıklarını önceden hesaplar."""
+        lst = [x for x in self.islem_kayitlari_oku() if not (haric_ref and x["ref_id"] == haric_ref)]
+        if ek:
+            ek = dict(ek)
+            ek["idx"] = 10 ** 9
+            ek["tarih_dt"] = self._tarih_obj(ek["tarih"])
+            lst.append(ek)
+        pf, uyarilar = {}, []
+        for x in self._kronolojik(lst):
+            _, u = self._pozisyon_guncelle(pf, x)
+            if u:
+                uyarilar.append(u)
+        return uyarilar
 
     def kasa_ekle(self, tip, tutar, tarih, detay=""):
         ref_id = self.yeni_ref_id()
@@ -698,7 +819,7 @@ class PortfoyMotoru:
             return sum(k["tutar"] for k in self.kasa_kayitlari_oku() if k["tip"] == "KC" and aralikta(k["tarih_dt"]))
         elif tur == "kz":
             pf, toplam_r = {}, 0.0
-            for x in self.islem_kayitlari_oku():
+            for x in self._kronolojik(self.islem_kayitlari_oku()):
                 r, _ = self._pozisyon_guncelle(pf, x)
                 if x["tip"] == "S" and aralikta(x["tarih_dt"]):
                     toplam_r += r
@@ -819,17 +940,135 @@ class PortfoyMotoru:
             if hedef > 0 or stop > 0:
                 alarmlar[str(h).strip().upper()] = {"hedef": hedef, "stop": stop}
 
-        self._atomik_yaz(self.f_hisse, "".join(hisse_satirlari))
-        self._atomik_yaz(self.f_kasa, "".join(kasa_satirlari))
-        self._atomik_yaz(self.f_islem, "".join(islem_satirlari))
-        self.alarmlari_kaydet(alarmlar)
-        self.komisyon_orani_kaydet(kom_oran)
-        if tema in ("dark", "light"):
-            self.tema_kaydet(tema)
-        else:
-            tema = self.tema_oku()
+        snap = self._anlik_al()
+        try:
+            self._atomik_yaz(self.f_hisse, "".join(hisse_satirlari))
+            self._atomik_yaz(self.f_kasa, "".join(kasa_satirlari))
+            self._atomik_yaz(self.f_islem, "".join(islem_satirlari))
+            self.alarmlari_kaydet(alarmlar)
+            self.komisyon_orani_kaydet(kom_oran)
+            if tema in ("dark", "light"):
+                self.tema_kaydet(tema)
+            else:
+                tema = self.tema_oku()
+        except Exception:
+            self._anlik_geri_koy(snap)
+            raise
 
         return alarmlar, kom_oran, tema
+
+    def zip_yedek_olustur(self, yol):
+        gecici = yol + ".tmp"
+        with zipfile.ZipFile(gecici, "w", zipfile.ZIP_DEFLATED) as zf:
+            for ad in self.YEDEK_DOSYALARI:
+                kaynak = os.path.join(self.d_dir, ad)
+                if os.path.exists(kaynak):
+                    zf.write(kaynak, arcname=ad)
+        os.replace(gecici, yol)
+
+    def zip_geri_yukle(self, yol):
+        """ZIP yedeğini önce bellekte doğrular, sonra yazar; hata olursa eski verilere geri döner."""
+        icerikler = {}
+        with zipfile.ZipFile(yol, "r") as zf:
+            bozuk = zf.testzip()
+            if bozuk:
+                raise ValueError(f"ZIP arşivi bozuk ({bozuk}).")
+            for uye in zf.infolist():
+                ad = uye.filename
+                if ad not in self.YEDEK_DOSYALARI:
+                    continue
+                if uye.file_size > 50 * 1024 * 1024:
+                    raise ValueError(f"{ad} beklenmeyecek kadar büyük.")
+                try:
+                    # Metin modunda tekrar yazılacağı için Windows satır sonları normalize edilir
+                    icerikler[ad] = zf.read(uye).decode("utf-8-sig").replace("\r\n", "\n").replace("\r", "\n")
+                except UnicodeDecodeError:
+                    raise ValueError(f"{ad} UTF-8 metin dosyası değil.")
+
+        if "kasa.txt" not in icerikler and "datac.txt" not in icerikler:
+            raise ValueError("Seçilen ZIP geçerli bir DODNI yedeği değil (kasa.txt / datac.txt bulunamadı).")
+
+        for no, s in enumerate(icerikler.get("kasa.txt", "").splitlines(), 1):
+            if not s.strip():
+                continue
+            p = s.strip().split("|")
+            if len(p) < 3 or self._tarih_obj(p[2]) is None:
+                raise ValueError(f"kasa.txt satır {no} hatalı: {s.strip()}")
+            try:
+                float(p[1])
+            except ValueError:
+                raise ValueError(f"kasa.txt satır {no} tutar hatalı: {s.strip()}")
+        for no, s in enumerate(icerikler.get("datac.txt", "").splitlines(), 1):
+            if not s.strip():
+                continue
+            p = s.strip().split("|")
+            if len(p) < 6 or p[0].strip() not in ("A", "S", "B") or self._tarih_obj(p[5]) is None:
+                raise ValueError(f"datac.txt satır {no} hatalı: {s.strip()}")
+            try:
+                float(p[2]); float(p[3]); float(p[4])
+            except ValueError:
+                raise ValueError(f"datac.txt satır {no} sayı hatalı: {s.strip()}")
+
+        # Yedekte olmayan işlem/kasa/alarm dosyaları boş kabul edilir (tamamen değiştirme)
+        for ad in ("kasa.txt", "datac.txt", "alarmlar.txt"):
+            icerikler.setdefault(ad, "")
+
+        snap = self._anlik_al()
+        try:
+            for ad, icerik in icerikler.items():
+                self._atomik_yaz(os.path.join(self.d_dir, ad), icerik)
+            self._ref_id_goc_kontrol()
+        except Exception:
+            self._anlik_geri_koy(snap)
+            raise
+
+    @staticmethod
+    def veri_imzasi(veri):
+        """Bulut/yerel karşılaştırması için id, fiyat ve tema gibi değişken alanlardan arındırılmış özet."""
+        if not isinstance(veri, dict):
+            return None
+
+        def f(v):
+            try:
+                return round(float(v), 2)
+            except Exception:
+                return 0.0
+
+        def t(v):
+            return PortfoyMotoru._tr_to_iso(str(v or "").strip())
+
+        kasa = sorted(
+            (str(k.get("tip", "")).upper(), f(k.get("tutar")), t(k.get("tarih")),
+             str(k.get("hisse", "") or "").strip().upper(), str(k.get("refId") or ""))
+            for k in veri.get("kasa", []) or [] if isinstance(k, dict)
+        )
+        islem = sorted(
+            (str(x.get("tip", "")).upper(), str(x.get("hisse", "")).strip().upper(), f(x.get("fiyat")),
+             int(f(x.get("adet"))), f(x.get("kom")), t(x.get("tarih")), str(x.get("refId") or ""))
+            for x in veri.get("islemler", []) or [] if isinstance(x, dict)
+        )
+        hisseler = sorted(str(h).strip().upper() for h in veri.get("hisseler", []) or [] if str(h).strip())
+        alarmlar = veri.get("alarmlar") if isinstance(veri.get("alarmlar"), dict) else {}
+        alarm = sorted(
+            (str(h).strip().upper(), f(v.get("hedef")), f(v.get("stop")))
+            for h, v in alarmlar.items()
+            if isinstance(v, dict) and (f(v.get("hedef")) > 0 or f(v.get("stop")) > 0)
+        )
+        kom = str(veri.get("komOran", "")).strip()
+        return json.dumps([hisseler, kasa, islem, alarm, kom], ensure_ascii=False)
+
+    def alarm_durum_oku(self):
+        try:
+            with open(self.f_alarm_durum, encoding="utf-8") as f:
+                return {(str(a[0]), str(a[1]), float(a[2])) for a in json.load(f) if len(a) == 3}
+        except Exception:
+            return set()
+
+    def alarm_durum_kaydet(self, tetiklenenler):
+        try:
+            self._atomik_yaz(self.f_alarm_durum, json.dumps(sorted(list(x) for x in tetiklenenler), ensure_ascii=False))
+        except Exception:
+            pass
 
 
 class ParaLineEdit(QLineEdit):
@@ -1147,13 +1386,13 @@ class DodniPortfoyApp(QMainWindow):
         self.setWindowTitle(" DODNI // PORTFÖY YÖNETİMİ ")
         self.resize(1420, 860)
 
-        base = os.path.dirname(sys.executable) if getattr(sys, 'frozen', False) else os.path.dirname(os.path.abspath(__file__))
+        base = uygulama_dizini()
         self.motor = PortfoyMotoru(base)
         self.sb = SupabaseClient(self.motor.f_sb_session)
 
         self.fiyatlar = {}
         self.alarmlar = self.motor.alarmlari_oku()
-        self.tetiklenen_alarmlar = set()
+        self.tetiklenen_alarmlar = self.motor.alarm_durum_oku()
         self.tema = self.motor.tema_oku()
 
         self._cache_portfoy = {}
@@ -1162,7 +1401,7 @@ class DodniPortfoyApp(QMainWindow):
         self.th = None
         self.sync_th = None
         self._eski_threadler = []
-        self._bekleyen_sync = None  # None, "PUSH" veya ("PULL", sessiz_bool)
+        self._bekleyen_sync = None  # None veya ("PUSH"/"PULL", sessiz_bool)
         self.son_fiyat_zamani = 0.0
         self.fiyat_cooldown_sn = 45
 
@@ -1182,10 +1421,14 @@ class DodniPortfoyApp(QMainWindow):
 
     def closeEvent(self, event):
         self.oto_timer.stop()
+        bitis = time.time() + 3.0
         for t in [self.th, self.sync_th] + self._eski_threadler:
             if t is not None and t.isRunning():
-                t.wait(1500)
+                t.wait(max(0, int((bitis - time.time()) * 1000)))
         event.accept()
+
+    def calisan_thread_var(self):
+        return any(t is not None and t.isRunning() for t in [self.th, self.sync_th] + self._eski_threadler)
 
     def bulut_buton_guncelle(self):
         if self.sb.giris_yapildi_mi():
@@ -1218,8 +1461,9 @@ class DodniPortfoyApp(QMainWindow):
         if not self.sb.giris_yapildi_mi():
             return
         if self.sync_th is not None and self.sync_th.isRunning():
-            if not isinstance(self._bekleyen_sync, tuple):
-                self._bekleyen_sync = "PUSH"
+            if not (self._bekleyen_sync and self._bekleyen_sync[0] == "PULL"):
+                onceki_sessiz = self._bekleyen_sync[1] if self._bekleyen_sync else True
+                self._bekleyen_sync = ("PUSH", sessiz and onceki_sessiz)
             return
         payload = self.motor.mobil_json_olustur(self.alarmlar, self.fiyatlar, self.tema)
         self.sync_th = BulutSyncThread(self.sb, "PUSH", payload)
@@ -1252,10 +1496,12 @@ class DodniPortfoyApp(QMainWindow):
         self._eski_threadler = [t for t in self._eski_threadler if t.isRunning()]
         bekleyen = self._bekleyen_sync
         self._bekleyen_sync = None
-        if isinstance(bekleyen, tuple) and bekleyen[0] == "PULL":
-            self.bulut_cek_baslat(sessiz=bekleyen[1])
-        elif bekleyen == "PUSH":
-            self.bulut_gonder_baslat(sessiz=True)
+        if bekleyen:
+            mod, sessiz = bekleyen
+            if mod == "PULL":
+                self.bulut_cek_baslat(sessiz=sessiz)
+            else:
+                self.bulut_gonder_baslat(sessiz=sessiz)
 
     def _sync_hata(self, mod, err, sessiz):
         if not sessiz:
@@ -1277,7 +1523,7 @@ class DodniPortfoyApp(QMainWindow):
             bulut_veri = res["data"]
             bulut_zaman = iso_zaman_tr(res.get("updated_at"))
             yerel_veri = self.motor.mobil_json_olustur(self.alarmlar, self.fiyatlar, self.tema)
-            if json.dumps(bulut_veri, sort_keys=True) == json.dumps(yerel_veri, sort_keys=True):
+            if self.motor.veri_imzasi(bulut_veri) == self.motor.veri_imzasi(yerel_veri):
                 if not sessiz:
                     self.msg(f"Bulut ve yerel verileriniz zaten güncel (Son bulut kaydı: {bulut_zaman}).")
                 return
@@ -1314,26 +1560,38 @@ class DodniPortfoyApp(QMainWindow):
                     if isinstance(bulut_veri.get("fiyatlar"), dict):
                         self.fiyatlar.update(bulut_veri["fiyatlar"])
                     self.yukle()
+                    # Eksik refId vb. alanlar yerelde tamamlandıysa bulutu da eşitle (tekrar soru çıkmasın)
+                    yeni_yerel = self.motor.mobil_json_olustur(self.alarmlar, self.fiyatlar, self.tema)
+                    if self.motor.veri_imzasi(yeni_yerel) != self.motor.veri_imzasi(bulut_veri):
+                        self.bulut_gonder_baslat(sessiz=True)
                     self.msg(f"Buluttaki veriler ({bulut_zaman}) cihaza aktarıldı.")
                 except Exception as e:
                     QMessageBox.warning(self, "Bulut Veri Hatası", str(e))
 
     def alarmlari_kontrol_et(self):
         uyarilar = []
+        onceki = set(self.tetiklenen_alarmlar)
         for h, v in self.alarmlar.items():
             gf = self.fiyatlar.get(h)
             if gf is None:
                 continue
+            hedef_anahtar = (h, "HEDEF", float(v["hedef"]))
+            stop_anahtar = (h, "STOP", float(v["stop"]))
             if v["hedef"] > 0 and gf >= v["hedef"]:
-                anahtar = (h, "HEDEF", v["hedef"])
-                if anahtar not in self.tetiklenen_alarmlar:
-                    self.tetiklenen_alarmlar.add(anahtar)
+                if hedef_anahtar not in self.tetiklenen_alarmlar:
+                    self.tetiklenen_alarmlar.add(hedef_anahtar)
                     uyarilar.append(f"🎯 HEDEF ULAŞILDI: {h} güncel {tr_para(gf)} TL (Hedef: {tr_para(v['hedef'])} TL)")
+            else:
+                # Fiyat hedefin altına döndüyse alarm yeniden kurulur
+                self.tetiklenen_alarmlar.discard(hedef_anahtar)
             if v["stop"] > 0 and gf <= v["stop"]:
-                anahtar = (h, "STOP", v["stop"])
-                if anahtar not in self.tetiklenen_alarmlar:
-                    self.tetiklenen_alarmlar.add(anahtar)
+                if stop_anahtar not in self.tetiklenen_alarmlar:
+                    self.tetiklenen_alarmlar.add(stop_anahtar)
                     uyarilar.append(f"🛑 STOP-LOSS TETİKLENDİ: {h} güncel {tr_para(gf)} TL (Stop: {tr_para(v['stop'])} TL)")
+            else:
+                self.tetiklenen_alarmlar.discard(stop_anahtar)
+        if self.tetiklenen_alarmlar != onceki:
+            self.motor.alarm_durum_kaydet(self.tetiklenen_alarmlar)
         if uyarilar:
             QApplication.beep()
             QMessageBox.information(self, "Fiyat Alarmı Tetiklendi!", "\n\n".join(uyarilar))
@@ -1653,9 +1911,11 @@ class DodniPortfoyApp(QMainWindow):
         g4 = QGroupBox("KASA YÖNETİMİ"); l4 = QGridLayout(g4)
         self.t_kasa = ParaLineEdit(ondalik=True)
         self.t_kasa.setPlaceholderText("Örn: 1.000.000,00")
+        self.dt_kasa = QDateEdit(QDate.currentDate()); self.dt_kasa.setCalendarPopup(True); self.dt_kasa.setDisplayFormat("dd-MM-yyyy")
         b_ke = QPushButton("Nakit Ekle (+)"); b_ke.clicked.connect(lambda: self.kasa_isl("KE"))
         b_kc = QPushButton("Nakit Çek (-)"); b_kc.clicked.connect(lambda: self.kasa_isl("KC"))
-        l4.addWidget(self.t_kasa,0,0,1,2); l4.addWidget(b_ke,1,0); l4.addWidget(b_kc,1,1)
+        l4.addWidget(self.t_kasa,0,0,1,2); l4.addWidget(QLabel("Tarih:"),1,0); l4.addWidget(self.dt_kasa,1,1)
+        l4.addWidget(b_ke,2,0); l4.addWidget(b_kc,2,1)
         sag.addWidget(g4)
 
         g5 = QGroupBox("HİSSE & KURUMSAL İŞLEM"); l5 = QGridLayout(g5)
@@ -1716,10 +1976,7 @@ class DodniPortfoyApp(QMainWindow):
             else:
                 if not yol.lower().endswith(".zip"):
                     yol += ".zip"
-                with zipfile.ZipFile(yol, "w", zipfile.ZIP_DEFLATED) as zf:
-                    for dosya in os.listdir(self.motor.d_dir):
-                        if dosya.endswith(".txt"):
-                            zf.write(os.path.join(self.motor.d_dir, dosya), arcname=dosya)
+                self.motor.zip_yedek_olustur(yol)
                 self.msg("PC yedeği (.zip) başarıyla kaydedildi.")
         except Exception as e:
             QMessageBox.warning(self, "Yedekleme Hatası", f"Yedek alınırken hata oluştu:\n{str(e)}")
@@ -1754,11 +2011,7 @@ class DodniPortfoyApp(QMainWindow):
                 self.bulut_gonder_baslat(sessiz=True)
                 self.msg("Mobil .json yedeği doğrulandı ve başarıyla içe aktarıldı.")
             else:
-                with zipfile.ZipFile(yol, "r") as zf:
-                    for uye in zf.namelist():
-                        if uye.endswith(".txt") and "/" not in uye and "\\" not in uye:
-                            zf.extract(uye, self.motor.d_dir)
-                self.motor._ref_id_goc_kontrol()
+                self.motor.zip_geri_yukle(yol)
                 self.alarmlar = self.motor.alarmlari_oku()
                 self.t_oran.setText(self.motor.komisyon_orani_oku())
                 self.tema = self.motor.tema_oku()
@@ -1808,6 +2061,7 @@ class DodniPortfoyApp(QMainWindow):
             if dlg.exec_() == QDialog.Accepted and dlg.sonuc is not None:
                 hedef, stop = dlg.sonuc
                 self.tetiklenen_alarmlar = {x for x in self.tetiklenen_alarmlar if x[0] != hisse}
+                self.motor.alarm_durum_kaydet(self.tetiklenen_alarmlar)
                 if hedef <= 0 and stop <= 0:
                     self.alarmlar.pop(hisse, None)
                     self.msg(f"{hisse} alarmı kaldırıldı.")
@@ -1821,6 +2075,7 @@ class DodniPortfoyApp(QMainWindow):
         elif act_sil and secim == act_sil:
             self.alarmlar.pop(hisse, None)
             self.tetiklenen_alarmlar = {x for x in self.tetiklenen_alarmlar if x[0] != hisse}
+            self.motor.alarm_durum_kaydet(self.tetiklenen_alarmlar)
             self.motor.alarmlari_kaydet(self.alarmlar)
             self.yukle()
             self.bulut_gonder_baslat(sessiz=True)
@@ -1893,9 +2148,15 @@ class DodniPortfoyApp(QMainWindow):
 
     def gecmis_islem_sil(self, veri):
         kaynak, ref_id, ham_satir = veri
+        ek_uyari = ""
+        if kaynak == "ISLEM":
+            once = self.motor.uyarilari_simule()
+            sonra = self.motor.uyarilari_simule(haric_ref=ref_id)
+            if len(sonra) > len(once):
+                ek_uyari = "\n\n⚠ DİKKAT: Bu kaydın silinmesi lot tutarsızlığı oluşturacak:\n" + sonra[-1]
         onay = QMessageBox.question(
             self, "Kayıt Silme Onayı",
-            f"Aşağıdaki kayıt sistemden silinecek ve kasa/portföy bakiyesi güncellenecektir:\n\n{ham_satir}\n\nOnaylıyor musunuz?",
+            f"Aşağıdaki kayıt sistemden silinecek ve kasa/portföy bakiyesi güncellenecektir:\n\n{ham_satir}{ek_uyari}\n\nOnaylıyor musunuz?",
             QMessageBox.Yes | QMessageBox.No
         )
         if onay != QMessageBox.Yes:
@@ -2018,7 +2279,7 @@ class DodniPortfoyApp(QMainWindow):
             return self.msg("Geçerli bir tutar girin.")
         if tip == "KC" and t > self._cache_bakiye:
             return self.msg("Yetersiz kasa bakiyesi.")
-        self.motor.kasa_ekle(tip, t, QDate.currentDate().toString("dd-MM-yyyy"))
+        self.motor.kasa_ekle(tip, t, self.dt_kasa.date().toString("dd-MM-yyyy"))
         self.t_kasa.clear()
         self.yukle()
         self.bulut_gonder_baslat(sessiz=True)
@@ -2043,6 +2304,13 @@ class DodniPortfoyApp(QMainWindow):
         else:
             if ad > self._cache_portfoy.get(h, {}).get("adet", 0):
                 return self.msg("Portföyde yeterli hisse adedi yok.")
+            # Geçmiş tarihli satış: o tarihte ve sonrasında lot yetiyor mu?
+            mevcut_uyari = self.motor.uyarilari_simule()
+            yeni_uyari = self.motor.uyarilari_simule(ek={
+                "tip": "S", "hisse": h, "fiyat": sat, "adet": ad, "kom": kom, "tarih": tar
+            })
+            if len(yeni_uyari) > len(mevcut_uyari):
+                return self.msg(f"{tar} tarihinde {h} için yeterli lot yok (sonraki satışları da bozar).")
             self.motor.islem_ekle("S", h, sat, ad, kom, tar)
 
         for x in (self.t_al, self.t_sat, self.t_ad, self.t_kom):
@@ -2323,15 +2591,30 @@ class DodniPortfoyApp(QMainWindow):
         pie.height = 10
         ws.add_chart(pie, "J23")
 
-        wb.save(yol)
+        try:
+            wb.save(yol)
+        except PermissionError:
+            return QMessageBox.warning(
+                self, "Excel Kaydedilemedi",
+                f"Dosyaya yazılamıyor:\n{yol}\n\nDosya Excel'de açıksa kapatıp tekrar deneyin."
+            )
+        except Exception as e:
+            return QMessageBox.warning(self, "Excel Kaydedilemedi", str(e))
         self.msg("Grafikli Excel raporu oluşturuldu.")
 
 
 if __name__ == "__main__":
+    hata_yakalayici_kur(os.path.join(uygulama_dizini(), "data"))
     app = QApplication(sys.argv)
     try:
         win = DodniPortfoyApp()
         win.show()
-        sys.exit(app.exec_())
     except Exception:
-        QMessageBox.critical(None, "Hata", traceback.format_exc())
+        QMessageBox.critical(None, "Başlatma Hatası", traceback.format_exc())
+        sys.exit(1)
+    kod = app.exec_()
+    if win.calisan_thread_var():
+        # Askida kalan ag istegi varsa "QThread destroyed" cokmesini onlemek icin dogrudan cik
+        # (tum veri yazimlari atomik oldugu icin guvenli)
+        os._exit(kod)
+    sys.exit(kod)
