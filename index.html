@@ -2,15 +2,11 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#070a0e">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="DODNI Portföy">
 <link rel="manifest" href="manifest.json">
 <title>DODNI // Portföy Yönetimi</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
   :root {
     --bg: #070a0e; --card: #0d131a; --card2: #121b24; --border: #1c3144;
@@ -24,21 +20,25 @@
   }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body {
-    margin: 0; padding: 0 0 calc(78px + env(safe-area-inset-bottom)) 0; background: var(--bg); color: var(--text);
+    margin: 0; padding: 0 0 74px 0; background: var(--bg); color: var(--text);
     font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; font-size: 14px;
   }
   .topbar {
     position: sticky; top: 0; z-index: 20; background: var(--card);
-    border-bottom: 2px solid var(--accent); padding: calc(10px + env(safe-area-inset-top)) 14px 10px 14px;
-    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+    border-bottom: 2px solid var(--accent); padding: 10px 14px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
   }
-  .brand { font-weight: 800; letter-spacing: 0.6px; color: var(--accent); font-size: 13px; white-space: nowrap; }
-  .top-actions { display: flex; gap: 5px; align-items: center; }
+  .brand { font-weight: 800; letter-spacing: 1px; color: var(--accent); font-size: 15px; white-space: nowrap; }
+  .top-actions { display: flex; gap: 6px; align-items: center; }
   .icon-btn {
     background: var(--btn-bg); border: 1px solid var(--border); color: var(--text);
-    padding: 6px 8px; border-radius: 4px; font-weight: 700; font-size: 12px; cursor: pointer; white-space: nowrap;
+    padding: 6px 10px; border-radius: 4px; font-weight: 700; font-size: 12px; cursor: pointer;
+    white-space: nowrap;
   }
-  .cloud-btn { border-color: var(--accent); color: var(--accent); }
+  .cloud-btn {
+    border-color: var(--accent); color: var(--accent); max-width: 125px;
+    overflow: hidden; text-overflow: ellipsis;
+  }
   .container { padding: 12px; max-width: 720px; margin: 0 auto; }
   .section { display: none; }
   .section.active { display: block; }
@@ -50,10 +50,6 @@
     font-size: 12px; font-weight: 800; color: var(--accent); letter-spacing: 0.8px;
     margin-bottom: 10px; text-transform: uppercase;
   }
-  .disclaimer {
-    background: var(--card2); border: 1px solid var(--border); border-radius: 4px;
-    padding: 9px 11px; font-size: 11px; line-height: 1.45; color: var(--muted); margin-bottom: 12px;
-  }
   .summary-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .stat-box {
     background: var(--card2); border: 1px solid var(--border); border-radius: 4px; padding: 8px 10px;
@@ -63,19 +59,21 @@
   .green { color: var(--green) !important; }
   .red { color: var(--red) !important; }
   .purple { color: var(--purple) !important; }
+  .cyan { color: var(--accent) !important; }
   .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
   .row > * { flex: 1; }
   label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 3px; font-weight: 600; }
   input, select {
     width: 100%; background: var(--card2); border: 1px solid var(--border); color: var(--text);
     padding: 9px 10px; border-radius: 4px; font-family: 'Consolas', monospace;
-    font-size: 16px; font-weight: 700; outline: none;
+    font-size: 14px; font-weight: 700; outline: none;
   }
   input:focus, select:focus { border-color: var(--accent); }
   .btn {
     width: 100%; padding: 10px 12px; border-radius: 4px; border: 1px solid var(--accent);
     background: var(--btn-bg); color: var(--text); font-weight: 800; font-size: 13px; cursor: pointer;
   }
+  .btn:disabled { opacity: 0.55; cursor: not-allowed; }
   .btn-primary { background: #005577; color: #fff; border-color: #00d2ff; }
   body.light .btn-primary { background: #0f4c81; border-color: #0a365c; }
   .btn-amber { background: #3a2a0d; color: #ffdd99; border-color: #ffaa00; }
@@ -83,7 +81,7 @@
   .btn-purple { background: #2a183b; color: #e9d5ff; border-color: #a855f7; }
   body.light .btn-purple { background: #f3e8ff; color: #5b21b6; border-color: #7c3aed; }
   .btn-danger { background: #5c1324; color: #fff; border-color: #ff4d4d; }
-  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-family: 'Consolas', monospace; font-size: 13px; }
   th {
     text-align: right; padding: 7px 6px; color: var(--amber); border-bottom: 2px solid var(--amber);
@@ -107,12 +105,15 @@
     background: transparent; border: 1px solid var(--red); color: var(--red);
     border-radius: 4px; padding: 4px 8px; font-weight: 800; font-size: 11px; cursor: pointer; flex-shrink: 0;
   }
+  .disclaimer {
+    font-size: 11px; color: var(--muted); line-height: 1.45;
+    background: var(--card); border: 1px solid var(--border); border-radius: 4px;
+    padding: 8px 10px; margin-top: 4px;
+  }
   .bottom-nav {
     position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
     background: var(--card); border-top: 1px solid var(--border);
-    display: grid; grid-template-columns: repeat(4, 1fr);
-    padding-bottom: env(safe-area-inset-bottom);
-    height: calc(60px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: repeat(4, 1fr); height: 60px;
   }
   .nav-btn {
     background: transparent; border: none; color: var(--muted); font-weight: 700;
@@ -122,10 +123,10 @@
   .nav-btn.active { color: var(--accent); border-top: 2px solid var(--accent); }
   .nav-icon { font-size: 18px; line-height: 1; }
   .toast {
-    position: fixed; bottom: calc(74px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+    position: fixed; bottom: 72px; left: 50%; transform: translateX(-50%);
     background: #005577; color: #fff; border: 1px solid #00d2ff;
     padding: 8px 14px; border-radius: 6px; font-size: 12px; font-weight: 700;
-    z-index: 50; display: none; max-width: 90%; text-align: center;
+    z-index: 70; display: none; max-width: 90%; text-align: center;
   }
   .modal-bg {
     position: fixed; inset: 0; background: rgba(0,0,0,0.72); z-index: 60;
@@ -134,7 +135,12 @@
   .modal-bg.open { display: flex; }
   .modal {
     background: var(--card); border: 1px solid var(--accent); border-radius: 6px;
-    padding: 14px; width: 100%; max-width: 380px;
+    padding: 14px; width: 100%; max-width: 390px;
+  }
+  .cloud-badge {
+    font-weight: 700; padding: 8px 10px; border: 1px solid var(--accent);
+    border-radius: 4px; background: var(--card2); margin-bottom: 10px; font-size: 13px;
+    word-break: break-all;
   }
 </style>
 </head>
@@ -143,10 +149,10 @@
 <div class="topbar">
   <div class="brand">DODNI // PORTFÖY</div>
   <div class="top-actions">
-    <button class="icon-btn cloud-btn" id="btnBulut" onclick="bulutModalAc()">☁ Giriş</button>
-    <button class="icon-btn" onclick="document.getElementById('yedekModal').classList.add('open')" title="Yedekle">💾</button>
-    <button class="icon-btn" onclick="document.getElementById('yedekInput').click()" title="Geri Yükle (.json / .zip)">📂</button>
-    <input type="file" id="yedekInput" accept=".json,.zip" style="display:none" onchange="yedekYukle(event)">
+    <button class="icon-btn cloud-btn" id="btnBulut" onclick="bulutModalAc()" title="Bulut Senkronizasyonu">☁ Bulut</button>
+    <button class="icon-btn" onclick="yedekIndir()" title="Yedekle">💾</button>
+    <button class="icon-btn" onclick="document.getElementById('yedekInput').click()" title="Geri Yükle">📂</button>
+    <input type="file" id="yedekInput" accept=".json" style="display:none" onchange="yedekYukle(event)">
     <button class="icon-btn" id="btnTema" onclick="temaDegistir()">☀</button>
   </div>
 </div>
@@ -166,8 +172,8 @@
 
     <div class="card">
       <div class="row">
-        <button class="btn btn-primary" id="btnFiyat" onclick="fiyatCek(false)">Güncel Fiyatları Çek</button>
-        <select id="cmbOto" onchange="otoAyarDegisti()" style="flex:0.65">
+        <button class="btn btn-primary" id="btnFiyat" onclick="fiyatCek(false)">BIST Fiyatlarını Çek</button>
+        <select id="cmbOto" onchange="otoAyarDegisti()" style="flex:0.65" title="Hafta içi 09:55–18:15 seans saatlerinde otomatik sorgu atar">
           <option value="0">Oto: Kapalı</option>
           <option value="5">Oto: 5 Dk</option>
           <option value="15">Oto: 15 Dk</option>
@@ -196,10 +202,6 @@
         <div class="legend" id="chartLegend"></div>
       </div>
     </div>
-
-    <div class="disclaimer">
-      <b>Yasal Uyarı (Disclaimer):</b> Bu proje yalnızca eğitim ve kişisel portföy takibi amacıyla açık kaynak olarak geliştirilmiştir. Borsa İstanbul A.Ş. veya Yahoo Finance ile hiçbir resmi bağlantısı bulunmamaktadır. Uygulamada gösterilen fiyat verileri Yahoo Finance üzerinden sağlanmakta olup gecikmeli veya hatalı olabilir; kesinlikle yatırım tavsiyesi niteliği taşımaz.
-    </div>
   </div>
 
   <!-- SEKME 2: İŞLEM -->
@@ -216,7 +218,7 @@
       </div>
       <div class="row">
         <div><label>Lot Adedi</label><input id="tAd" inputmode="numeric" placeholder="Adet" oninput="formatInput(this,false); komHesapla()"></div>
-        <div><label>Kom. Oranı (‱)</label><input id="tOran" inputmode="decimal" placeholder="10" oninput="formatInput(this,true); komHesapla()" onchange="oranKaydet()"></div>
+        <div><label>Kom. Oranı (‱)</label><input id="tOran" inputmode="decimal" placeholder="10" oninput="formatInput(this,true); oranKaydet()"></div>
       </div>
       <div class="row">
         <div><label>Komisyon (TL - Otomatik)</label><input id="tKom" inputmode="decimal" placeholder="0,00" oninput="formatInput(this,true)"></div>
@@ -240,7 +242,8 @@
     <div class="card">
       <div class="card-title">Kasa Yönetimi</div>
       <div class="row">
-        <input id="tKasa" inputmode="decimal" placeholder="Örn: 100.000,00" oninput="formatInput(this,true)">
+        <div style="flex:1.4"><label>Tutar (TL)</label><input id="tKasa" inputmode="decimal" placeholder="Örn: 100.000,00" oninput="formatInput(this,true)"></div>
+        <div><label>Tarih</label><input type="date" id="dtKasa"></div>
       </div>
       <div class="row">
         <button class="btn btn-primary" onclick="kasaIslem('KE')">Nakit Ekle (+)</button>
@@ -265,10 +268,6 @@
       </div>
       <button class="btn btn-amber" style="margin-top:10px" onclick="csvIndir()">Excel (CSV) Raporu İndir</button>
     </div>
-
-    <div class="disclaimer">
-      <b>Yasal Uyarı (Disclaimer):</b> Bu proje yalnızca eğitim ve kişisel portföy takibi amacıyla açık kaynak olarak geliştirilmiştir. Borsa İstanbul A.Ş. veya Yahoo Finance ile hiçbir resmi bağlantısı bulunmamaktadır. Uygulamada gösterilen fiyat verileri Yahoo Finance üzerinden sağlanmakta olup gecikmeli veya hatalı olabilir; kesinlikle yatırım tavsiyesi niteliği taşımaz.
-    </div>
   </div>
 
   <!-- SEKME 4: GEÇMİŞ -->
@@ -278,44 +277,18 @@
       <div id="gecmisList"></div>
     </div>
   </div>
-</div>
 
-<!-- BULUT HESAP MODALI -->
-<div class="modal-bg" id="bulutModal">
-  <div class="modal">
-    <div class="card-title">☁ DODNI BULUT SENKRONİZASYONU</div>
-    <div id="bulutLoginForm">
-      <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
-        PC ve telefonunuzu otomatik eşitlemek için giriş yapın veya davet koduyla ücretsiz hesap oluşturun.
-      </div>
-      <div style="margin-bottom:8px;"><label>E-posta</label><input type="email" id="sbEmail" placeholder="ornek@eposta.com"></div>
-      <div style="margin-bottom:8px;"><label>Şifre</label><input type="password" id="sbPass" placeholder="En az 6 karakter"></div>
-      <div style="margin-bottom:10px;"><label>Davet Kodu (Yeni Kayıt İçin)</label><input type="text" id="sbInvite" placeholder="Yalnızca yeni hesap açarken girin" style="text-transform:uppercase"></div>
-      <div class="row">
-        <button class="btn btn-primary" onclick="bulutGiris()">Giriş Yap</button>
-        <button class="btn" onclick="bulutKayit()">Hesap Oluştur</button>
-      </div>
-    </div>
-    <div id="bulutAccountPanel" style="display:none">
-      <div class="stat-box" style="margin-bottom:10px;">
-        <div class="stat-label">Aktif Bulut Hesabı</div>
-        <div class="stat-val" id="sbUserMail" style="font-size:13px; color:var(--accent)">-</div>
-      </div>
-      <button class="btn btn-primary" style="margin-bottom:8px" onclick="bulutGonder(false); modalKapat('bulutModal')">⬆ Bu Cihazdakileri Buluta Gönder</button>
-      <button class="btn btn-amber" style="margin-bottom:8px" onclick="bulutCek(false); modalKapat('bulutModal')">⬇ Buluttan Güncel Verileri Çek</button>
-      <button class="btn btn-danger" style="margin-bottom:8px" onclick="bulutCikis()">🚪 Hesaptan Çıkış Yap</button>
-    </div>
-    <button class="btn" onclick="modalKapat('bulutModal')">Kapat</button>
+  <div class="disclaimer">
+    Yasal Uyarı (Disclaimer): Bu proje yalnızca eğitim ve kişisel portföy takibi amacıyla açık kaynak olarak geliştirilmiştir. Borsa İstanbul A.Ş. veya Yahoo Finance ile hiçbir resmi bağlantısı bulunmamaktadır. Uygulamada gösterilen fiyat verileri Yahoo Finance üzerinden sağlanmakta olup gecikmeli veya hatalı olabilir; kesinlikle yatırım tavsiyesi niteliği taşımaz.
   </div>
 </div>
 
-<!-- YEDEKLEME TÜRÜ MODALI -->
-<div class="modal-bg" id="yedekModal">
+<!-- BULUT SENKRONİZASYON MODALI -->
+<div class="modal-bg" id="bulutModal">
   <div class="modal">
-    <div class="card-title">YEDEKLEME FORMATI SEÇİN</div>
-    <button class="btn btn-primary" style="margin-bottom:8px" onclick="yedekIndirJson()">📱 Mobil Yedek İndir (.json)</button>
-    <button class="btn btn-amber" style="margin-bottom:8px" onclick="yedekIndirZip()">💻 PC Uyumlu Yedek İndir (.zip)</button>
-    <button class="btn" onclick="modalKapat('yedekModal')">İptal</button>
+    <div class="card-title">DODNI // Bulut Senkronizasyonu</div>
+    <div id="bulutIcerik"></div>
+    <button class="btn" style="margin-top:8px" onclick="modalKapat('bulutModal')">Kapat</button>
   </div>
 </div>
 
@@ -371,32 +344,52 @@
 <script>
 const SUPABASE_URL = "https://eacnkzveqmzgxicbyggy.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_CdZhVbLOSlOISJmIYeN6dw_TsAwR9bf";
-const sb = window.supabase ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
 
 const STORAGE_KEY = "dodni_portfoy_pwa_v1";
-const YASAL_UYARI_CSV = "Yasal Uyari: Yalnizca egitim ve kisisel portfoy takibi amaclidir. Borsa Istanbul A.S. veya Yahoo Finance ile resmi baglantisi yoktur; yatirim tavsiyesi degildir.";
+const LEGACY_STORAGE_KEY = "bist_pro_pwa_v1";
+const SESSION_KEY = "dodni_sb_session_v1";
+const ALARM_STATE_KEY = "dodni_alarm_durum_v1";
+
 let state = {
-  hisseler: ["ASELS", "THYAO"],
-  kasa: [],
-  islemler: [],
-  alarmlar: {},
-  fiyatlar: {},
+  hisseler: [],
+  kasa: [],       // {id, tip: KE|KC|ALIS|SATIS|TEMETTU, tutar, tarih, hisse?, refId}
+  islemler: [],   // {id, tip: A|S|B, hisse, fiyat, adet, kom, tarih, kasaId?, refId}
+  alarmlar: {},   // {ASELS: {hedef, stop}}
+  fiyatlar: {},   // {ASELS: 343.75}
   komOran: "10",
   tema: "dark"
 };
-let aktifUser = null;
-let syncCalisiyor = false;
-let bekleyenSync = null; // null, "PUSH" veya { mod: "PULL", sessiz: boolean }
+let sbSession = null;
 let seciliHisseModal = null;
 let otoTimer = null;
 let tetiklenenAlarmlar = new Set();
 let sonFiyatZamani = 0;
-let fiyatCekiliyor = false;
-let idSayac = 0;
+const FIYAT_COOLDOWN_MS = 45000;
+let _idSayac = 0;
+let _syncBusy = false;
+let _bekleyenSync = null;
 
 function yeniRefId() {
-  idSayac = (idSayac + 1) % 1000;
-  return `R${Date.now()}${String(idSayac).padStart(3, "0")}`;
+  _idSayac = (_idSayac + 1) % 1000;
+  return `R${Date.now()}${String(_idSayac).padStart(3, "0")}`;
+}
+
+function escapeHtml(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function trToIso(tar) {
+  const s = String(tar || "").trim();
+  const p = s.split("-");
+  return (p.length === 3 && p[0].length === 2 && p[2].length === 4) ? `${p[2]}-${p[1]}-${p[0]}` : s;
+}
+
+function isoToTr(iso) {
+  const s = String(iso || "").trim();
+  const p = s.split("-");
+  return (p.length === 3 && p[0].length === 4) ? `${p[2]}-${p[1]}-${p[0]}` : s;
 }
 
 function isoZamanTr(isoStr) {
@@ -405,233 +398,80 @@ function isoZamanTr(isoStr) {
     const d = new Date(isoStr);
     if (isNaN(d.getTime())) return isoStr;
     return d.toLocaleString("tr-TR", {
-      day: "2-digit", month: "2-digit", year: "numeric",
-      hour: "2-digit", minute: "2-digit"
+      day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"
     });
-  } catch (e) {
-    return isoStr;
-  }
+  } catch { return isoStr; }
 }
 
-function refIdGocKontrol() {
-  let degisti = false;
-  const kasaIdToRef = {};
-  for (const x of state.islemler) {
-    if (!x.refId) { x.refId = yeniRefId(); degisti = true; }
-    if (x.kasaId !== undefined && x.kasaId !== null) kasaIdToRef[x.kasaId] = x.refId;
+function seansAcikMi() {
+  // Türkiye sabit UTC+3
+  const simdiUtcMs = Date.now();
+  const tr = new Date(simdiUtcMs + 3 * 3600 * 1000);
+  const gun = tr.getUTCDay(); // 0=Pazar, 6=Cumartesi
+  if (gun === 0 || gun === 6) return false;
+  const dk = tr.getUTCHours() * 60 + tr.getUTCMinutes();
+  return dk >= (9 * 60 + 55) && dk <= (18 * 60 + 15);
+}
+
+function refIdEksikTamamla(veri) {
+  if (!Array.isArray(veri.kasa)) veri.kasa = [];
+  if (!Array.isArray(veri.islemler)) veri.islemler = [];
+  if (!Array.isArray(veri.hisseler)) veri.hisseler = [];
+  if (!veri.alarmlar || typeof veri.alarmlar !== "object") veri.alarmlar = {};
+  if (!veri.fiyatlar || typeof veri.fiyatlar !== "object") veri.fiyatlar = {};
+
+  const kasaById = new Map();
+  for (const k of veri.kasa) {
+    if (k.id != null) kasaById.set(k.id, k);
   }
-  for (const k of state.kasa) {
-    if (!k.refId) { k.refId = kasaIdToRef[k.id] || yeniRefId(); degisti = true; }
+  for (const x of veri.islemler) {
+    x.hisse = String(x.hisse || "").trim().toUpperCase();
+    x.tarih = trToIso(x.tarih);
+    if (!x.refId) x.refId = yeniRefId();
+    if (x.kasaId != null && kasaById.has(x.kasaId)) {
+      const kr = kasaById.get(x.kasaId);
+      if (!kr.refId) kr.refId = x.refId;
+      if (!kr.hisse && (kr.tip === "ALIS" || kr.tip === "SATIS")) kr.hisse = x.hisse;
+    }
   }
-  if (degisti) localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  for (const k of veri.kasa) {
+    k.tarih = trToIso(k.tarih);
+    if (k.hisse) k.hisse = String(k.hisse).trim().toUpperCase();
+    if (!k.refId) k.refId = yeniRefId();
+  }
 }
 
 function yukleState() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-      || localStorage.getItem("dodni_bist_pwa_v1")
-      || localStorage.getItem("bist_pro_pwa_v1");
-    if (raw) state = Object.assign(state, JSON.parse(raw));
-    refIdGocKontrol();
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) raw = localStorage.getItem(LEGACY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") state = Object.assign(state, parsed);
+    }
+  } catch (e) {}
+  refIdEksikTamamla(state);
+  try {
+    const ar = localStorage.getItem(ALARM_STATE_KEY);
+    if (ar) tetiklenenAlarmlar = new Set(JSON.parse(ar));
+  } catch (e) {}
+  try {
+    const sr = localStorage.getItem(SESSION_KEY);
+    if (sr) sbSession = JSON.parse(sr);
   } catch (e) {}
 }
 
-function kaydetState(bulutaGonderilsin = true) {
+function kaydetState() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  if (bulutaGonderilsin && aktifUser) {
-    bulutGonder(true);
-  }
 }
-
-// --- SUPABASE BULUT SENKRONİZASYONU ---
-function bulutUiGuncelle() {
-  const btn = document.getElementById("btnBulut");
-  const loginForm = document.getElementById("bulutLoginForm");
-  const accPanel = document.getElementById("bulutAccountPanel");
-  if (aktifUser) {
-    const kisa = aktifUser.email.split("@")[0];
-    btn.textContent = "☁ " + kisa;
-    loginForm.style.display = "none";
-    accPanel.style.display = "block";
-    document.getElementById("sbUserMail").textContent = aktifUser.email;
-  } else {
-    btn.textContent = "☁ Giriş";
-    loginForm.style.display = "block";
-    accPanel.style.display = "none";
-  }
+function kaydetAlarmDurum() {
+  localStorage.setItem(ALARM_STATE_KEY, JSON.stringify([...tetiklenenAlarmlar]));
 }
-
-function bulutModalAc() {
-  bulutUiGuncelle();
-  document.getElementById("bulutModal").classList.add("open");
-}
-
-async function bulutGiris() {
-  if (!sb) return toast("Bulut modülü yüklenemedi.");
-  const email = document.getElementById("sbEmail").value.trim();
-  const password = document.getElementById("sbPass").value;
-  if (!email || password.length < 6) return toast("E-posta ve en az 6 karakterli şifre girin.");
-
-  const { data, error } = await sb.auth.signInWithPassword({ email, password });
-  if (error) return toast("Giriş hatası: " + error.message);
-
-  aktifUser = data.user;
-  bulutUiGuncelle();
-  modalKapat("bulutModal");
-  toast("Buluta bağlanıldı, veriler eşitleniyor...");
-  await bulutCek(false);
-}
-
-async function bulutKayit() {
-  if (!sb) return toast("Bulut modülü yüklenemedi.");
-  const email = document.getElementById("sbEmail").value.trim();
-  const password = document.getElementById("sbPass").value;
-  const inviteCode = document.getElementById("sbInvite").value.trim().toUpperCase();
-  if (!email || password.length < 6) return toast("E-posta ve en az 6 karakterli şifre girin.");
-  if (!inviteCode) return toast("Yeni hesap oluşturmak için davet kodu girmelisiniz.");
-
-  const { data, error } = await sb.auth.signUp({
-    email,
-    password,
-    options: { data: { invite_code: inviteCode } }
-  });
-  if (error) return toast("Kayıt hatası: " + error.message);
-
-  if (data.session) {
-    aktifUser = data.user;
-    bulutUiGuncelle();
-    modalKapat("bulutModal");
-    await bulutGonder(false);
-  } else {
-    toast("Hesap oluşturuldu! Şimdi Giriş Yap butonuna basın.");
-  }
-}
-
-async function bulutCikis() {
-  bekleyenSync = null;
-  if (sb) await sb.auth.signOut();
-  aktifUser = null;
-  bulutUiGuncelle();
-  modalKapat("bulutModal");
-  toast("Bulut hesabından çıkış yapıldı.");
-}
-
-async function siradakiSyncCalistir() {
-  const siradaki = bekleyenSync;
-  bekleyenSync = null;
-  if (siradaki && typeof siradaki === "object" && siradaki.mod === "PULL") {
-    await bulutCek(siradaki.sessiz);
-  } else if (siradaki === "PUSH") {
-    await bulutGonder(true);
-  }
-}
-
-async function bulutGonder(sessiz = true) {
-  if (!sb || !aktifUser) return;
-  if (syncCalisiyor) {
-    if (!bekleyenSync || bekleyenSync === "PUSH") bekleyenSync = "PUSH";
-    return;
-  }
-  syncCalisiyor = true;
-  try {
-    const { error } = await sb.from("portfolios").upsert({
-      user_id: aktifUser.id,
-      data: state,
-      updated_at: new Date().toISOString()
-    });
-    if (error) throw error;
-    if (!sessiz) toast("Veriler buluta kaydedildi.");
-  } catch (e) {
-    if (!sessiz) toast("Buluta gönderme hatası: " + e.message);
-  } finally {
-    syncCalisiyor = false;
-    await siradakiSyncCalistir();
-  }
-}
-
-async function bulutCek(sessiz = true) {
-  if (!sb || !aktifUser) return;
-  if (syncCalisiyor) {
-    bekleyenSync = { mod: "PULL", sessiz };
-    return;
-  }
-  syncCalisiyor = true;
-  try {
-    const { data, error } = await sb
-      .from("portfolios")
-      .select("data, updated_at")
-      .eq("user_id", aktifUser.id)
-      .maybeSingle();
-    if (error) throw error;
-
-    if (!data || !data.data) {
-      syncCalisiyor = false;
-      await bulutGonder(true);
-      if (!sessiz) toast("Bulutta kayıt yoktu; cihazdaki veriler buluta yüklendi.");
-      return;
-    }
-
-    const bulutVeri = data.data;
-    const bulutZaman = isoZamanTr(data.updated_at);
-    if (JSON.stringify(bulutVeri) === JSON.stringify(state)) {
-      if (!sessiz) toast(`Bulut ve telefon verileriniz güncel (${bulutZaman}).`);
-      return;
-    }
-
-    const yerelBos = state.islemler.length === 0 && state.kasa.length === 0;
-    const bulutBos = (!bulutVeri.islemler || bulutVeri.islemler.length === 0) && (!bulutVeri.kasa || bulutVeri.kasa.length === 0);
-
-    if (bulutBos && !yerelBos) {
-      syncCalisiyor = false;
-      await bulutGonder(true);
-      return;
-    }
-
-    let uygula = true;
-    if (!yerelBos) {
-      uygula = confirm(
-        `Bulut hesabınızda bu cihazdakinden farklı bir portföy kaydı bulundu.\n` +
-        `Son Bulut Güncellemesi: ${bulutZaman}\n\n` +
-        `Tamam: Buluttaki verileri telefona indir\n` +
-        `İptal: Telefondaki verileri koru ve buluta yaz`
-      );
-      if (!uygula) {
-        syncCalisiyor = false;
-        await bulutGonder(false);
-        return;
-      }
-    }
-
-    state = dogrulaVeHazirlaState(bulutVeri);
-    document.getElementById("tOran").value = state.komOran;
-    kaydetState(false);
-    temaUygula();
-    render();
-    toast(`Buluttaki veriler (${bulutZaman}) cihaza aktarıldı.`);
-  } catch (e) {
-    if (!sessiz) toast("Bulut eşitleme hatası: " + e.message);
-  } finally {
-    syncCalisiyor = false;
-    await siradakiSyncCalistir();
-  }
-}
-
-async function bulutOturumBaslat() {
-  if (!sb) return;
-  const { data } = await sb.auth.getSession();
-  if (data?.session?.user) {
-    aktifUser = data.session.user;
-    bulutUiGuncelle();
-    bulutCek(true);
-  }
-}
-
-function seansAcikMi() {
-  const d = new Date();
-  const gun = d.getDay();
-  if (gun === 0 || gun === 6) return false;
-  const dk = d.getHours() * 60 + d.getMinutes();
-  return dk >= (9 * 60 + 55) && dk <= (18 * 60 + 15);
+function kaydetSession(sess) {
+  sbSession = sess;
+  if (!sess) localStorage.removeItem(SESSION_KEY);
+  else localStorage.setItem(SESSION_KEY, JSON.stringify(sess));
+  bulutButonGuncelle();
 }
 
 function trPara(val, signed = false) {
@@ -660,12 +500,15 @@ function toast(msg) {
   const t = document.getElementById("toast");
   t.textContent = msg; t.style.display = "block";
   clearTimeout(window._tTimer);
-  window._tTimer = setTimeout(() => t.style.display = "none", 4000);
+  window._tTimer = setTimeout(() => t.style.display = "none", 3500);
 }
-function bugunISO() { return new Date().toISOString().slice(0, 10); }
-function isoToTr(iso) { const p = iso.split("-"); return p.length === 3 && p[0].length === 4 ? `${p[2]}-${p[1]}-${p[0]}` : iso; }
-function trToIso(tr) { const p = tr.split("-"); return p.length === 3 && p[0].length === 2 ? `${p[2]}-${p[1]}-${p[0]}` : tr; }
-function gecerliIsoTarih(iso) { return /^\d{4}-\d{2}-\d{2}$/.test(iso) && !isNaN(Date.parse(iso)); }
+function bugunISO() {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const g = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${g}`;
+}
 
 function sekme(id, btn) {
   document.querySelectorAll(".section").forEach(s => s.classList.remove("active"));
@@ -678,11 +521,23 @@ function sekme(id, btn) {
 function temaUygula() {
   document.body.classList.toggle("light", state.tema === "light");
   document.getElementById("btnTema").textContent = state.tema === "light" ? "☾" : "☀";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", state.tema === "light" ? "#eef2f6" : "#070a0e");
   cizGrafik();
 }
 function temaDegistir() {
   state.tema = state.tema === "dark" ? "light" : "dark";
   kaydetState(); temaUygula();
+  bulutGonder(true);
+}
+
+function kronolojik(islemler) {
+  return [...islemler].sort((a, b) => {
+    const ta = trToIso(a.tarih || "");
+    const tb = trToIso(b.tarih || "");
+    if (ta !== tb) return ta < tb ? -1 : 1;
+    return (a.id || 0) - (b.id || 0);
+  });
 }
 
 function pozisyonGuncelle(pf, x) {
@@ -690,6 +545,7 @@ function pozisyonGuncelle(pf, x) {
   if (!pf[h]) pf[h] = { adet: 0, mal: 0, ort: 0 };
   const p = pf[h];
   let realize = 0;
+  let uyari = null;
 
   if (x.tip === "A") {
     p.adet += x.adet;
@@ -698,15 +554,38 @@ function pozisyonGuncelle(pf, x) {
   } else if (x.tip === "B") {
     p.adet += x.adet;
     p.ort = p.adet > 0 ? p.mal / p.adet : 0;
-  } else if (x.tip === "S" && p.adet > 0) {
-    const satilan = Math.min(x.adet, p.adet);
+  } else if (x.tip === "S") {
+    if (p.adet <= 0) {
+      return { realize: 0, uyari: `${h} (${isoToTr(x.tarih)}): Elde lot yokken ${trSayi(x.adet)} lot satış kaydı.` };
+    }
+    let satilan = x.adet;
+    if (x.adet > p.adet) {
+      uyari = `${h} (${isoToTr(x.tarih)}): Satış adedi (${trSayi(x.adet)}) eldekinden (${trSayi(p.adet)}) fazla.`;
+      satilan = p.adet;
+    }
     const komPayi = x.adet > 0 ? x.kom * (satilan / x.adet) : 0;
     realize = ((x.fiyat * satilan) - komPayi) - (p.ort * satilan);
     p.adet -= satilan;
     if (p.adet <= 0) { p.adet = 0; p.mal = 0; p.ort = 0; }
     else p.mal = p.adet * p.ort;
   }
-  return realize;
+  return { realize, uyari };
+}
+
+function uyarilariSimule(ek = null, haricRef = null, haricId = null) {
+  let lst = state.islemler.filter(x => {
+    if (haricRef && x.refId === haricRef) return false;
+    if (haricId != null && x.id === haricId) return false;
+    return true;
+  });
+  if (ek) lst = [...lst, { ...ek, id: Number.MAX_SAFE_INTEGER }];
+  const pf = {};
+  const uyarilar = [];
+  for (const x of kronolojik(lst)) {
+    const { uyari } = pozisyonGuncelle(pf, x);
+    if (uyari) uyarilar.push(uyari);
+  }
+  return uyarilar;
 }
 
 function hesapla() {
@@ -715,7 +594,7 @@ function hesapla() {
     kasa += (k.tip === "KE" || k.tip === "SATIS" || k.tip === "TEMETTU") ? k.tutar : -k.tutar;
   }
   const pf = {};
-  for (const x of state.islemler) {
+  for (const x of kronolojik(state.islemler)) {
     pozisyonGuncelle(pf, x);
   }
   return { kasa: Math.round(kasa * 100) / 100, pf };
@@ -726,7 +605,7 @@ function render() {
 
   const cmb = document.getElementById("cmbHisse");
   const eskiSec = cmb.value;
-  cmb.innerHTML = state.hisseler.map(h => `<option value="${h}">${h}</option>`).join("");
+  cmb.innerHTML = state.hisseler.map(h => `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`).join("");
   if (state.hisseler.includes(eskiSec)) cmb.value = eskiSec;
 
   const tbody = document.getElementById("portfoyBody");
@@ -740,25 +619,24 @@ function render() {
     for (const [h, v] of aktif) {
       tm += v.mal;
       const gf = state.fiyatlar[h];
-      const gfVar = gf !== undefined && gf !== null;
-      if (gfVar) fiyatVar = true;
-      const deg = gfVar ? gf * v.adet : v.mal;
-      const kz = gfVar ? deg - v.mal : 0;
-      const yz = gfVar && v.mal > 0 ? (kz / v.mal) * 100 : 0;
+      if (gf != null) fiyatVar = true;
+      const deg = gf != null ? gf * v.adet : v.mal;
+      const kz = gf != null ? deg - v.mal : 0;
+      const yz = gf != null && v.mal > 0 ? (kz / v.mal) * 100 : 0;
       td += deg;
 
       const alarm = state.alarmlar[h];
-      const kzCls = gfVar ? (kz >= 0 ? "green" : "red") : "";
+      const kzCls = gf != null ? (kz >= 0 ? "green" : "red") : "";
       const tr = document.createElement("tr");
       tr.onclick = () => hisseModalAc(h, v.adet);
       tr.innerHTML = `
-        <td class="hisse-cell">${alarm ? "🔔 " : ""}${h}</td>
+        <td class="hisse-cell">${alarm ? "🔔 " : ""}${escapeHtml(h)}</td>
         <td style="text-align:right">${trSayi(v.adet)}</td>
         <td style="text-align:right">${trPara(v.ort)}</td>
-        <td style="text-align:right">${gfVar ? trPara(gf) : "-"}</td>
-        <td style="text-align:right">${gfVar ? trPara(deg) : "-"}</td>
-        <td style="text-align:right" class="${kzCls}">${gfVar ? trPara(kz, true) : "-"}</td>
-        <td style="text-align:right" class="${kzCls}">${gfVar ? "%" + trPara(yz, true) : "-"}</td>
+        <td style="text-align:right">${gf != null ? trPara(gf) : "-"}</td>
+        <td style="text-align:right">${gf != null ? trPara(deg) : "-"}</td>
+        <td style="text-align:right" class="${kzCls}">${gf != null ? trPara(kz, true) : "-"}</td>
+        <td style="text-align:right" class="${kzCls}">${gf != null ? "%" + trPara(yz, true) : "-"}</td>
       `;
       tbody.appendChild(tr);
     }
@@ -777,12 +655,19 @@ function render() {
     lblKz.textContent = "-"; lblKz.className = "stat-val";
   }
 
+  // Geçmiş listesi (tarihe göre azalan, aynı günde refId/id azalan)
   const gl = document.getElementById("gecmisList");
   gl.innerHTML = "";
   const tum = [
     ...state.islemler.map(x => ({ ...x, _kaynak: "ISLEM" })),
     ...state.kasa.filter(k => ["KE", "KC", "TEMETTU"].includes(k.tip)).map(k => ({ ...k, _kaynak: "KASA" }))
-  ].sort((a, b) => (b.tarih || "").localeCompare(a.tarih || "") || (b.refId || "").localeCompare(a.refId || ""));
+  ].sort((a, b) => {
+    const ta = trToIso(a.tarih || "");
+    const tb = trToIso(b.tarih || "");
+    if (ta !== tb) return ta < tb ? 1 : -1;
+    if ((b.refId || "") !== (a.refId || "")) return (b.refId || "") > (a.refId || "") ? 1 : -1;
+    return (b.id || 0) - (a.id || 0);
+  });
 
   if (!tum.length) {
     gl.innerHTML = `<div style="text-align:center;color:var(--muted);padding:16px">Henüz kayıt yok</div>`;
@@ -794,11 +679,19 @@ function render() {
         else { yazi = `[${isoToTr(item.tarih)}] ${item.tip === "A" ? "ALIM" : "SATIM"} | ${item.hisse} ${trSayi(item.adet)}x${trPara(item.fiyat)} TL`; cls = item.tip === "A" ? "green" : "red"; }
       } else {
         if (item.tip === "TEMETTU") { yazi = `[${isoToTr(item.tarih)}] TEMETTÜ (+) | ${item.hisse || ""} ${trPara(item.tutar)} TL`; cls = "purple"; }
-        else { yazi = `[${isoToTr(item.tarih)}] KASA (${item.tip === "KE" ? "+" : "-"}) | ${trPara(item.tutar)} TL`; }
+        else { yazi = `[${isoToTr(item.tarih)}] KASA (${item.tip === "KE" ? "+" : "-"}) | ${trPara(item.tutar)} TL`; cls = "cyan"; }
       }
       const div = document.createElement("div");
       div.className = "hist-item";
-      div.innerHTML = `<span class="${cls}">${yazi}</span><button class="del-btn" onclick="kayitSil('${item._kaynak}', '${item.refId}')">Sil</button>`;
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = yazi;
+      const btn = document.createElement("button");
+      btn.className = "del-btn";
+      btn.textContent = "Sil";
+      btn.onclick = () => kayitSil(item._kaynak, item.refId || "", item.id);
+      div.appendChild(span);
+      div.appendChild(btn);
       gl.appendChild(div);
     }
   }
@@ -846,7 +739,7 @@ function cizGrafik() {
     start += slice;
 
     if (i < 8) {
-      legend.innerHTML += `<div class="legend-item"><span class="legend-dot" style="background:${color}"></span><span>${h} <b>%${((val/toplam)*100).toFixed(1)}</b></span></div>`;
+      legend.innerHTML += `<div class="legend-item"><span class="legend-dot" style="background:${color}"></span><span>${escapeHtml(h)} <b>%${((val/toplam)*100).toFixed(1)}</b></span></div>`;
     }
   });
 
@@ -860,7 +753,7 @@ function cizGrafik() {
 
 function oranKaydet() {
   state.komOran = document.getElementById("tOran").value.trim() || "0";
-  kaydetState();
+  kaydetState(); komHesapla();
 }
 function komHesapla() {
   const al = parseNum(document.getElementById("tAl").value);
@@ -877,7 +770,7 @@ function komHesapla() {
 }
 
 function islemEkle() {
-  const h = (document.getElementById("cmbHisse").value || "").trim().toUpperCase();
+  const h = document.getElementById("cmbHisse").value;
   const al = parseNum(document.getElementById("tAl").value);
   const sat = parseNum(document.getElementById("tSat").value);
   const ad = Math.trunc(parseNum(document.getElementById("tAd").value));
@@ -887,7 +780,6 @@ function islemEkle() {
   if (!h || ad <= 0 || (al === 0 && sat === 0) || (al > 0 && sat > 0)) {
     return toast("Alış veya Satıştan yalnızca biri ve geçerli adet girilmeli.");
   }
-  oranKaydet();
   const { kasa, pf } = hesapla();
   const id = Date.now();
   const kasaId = id + 1;
@@ -900,23 +792,28 @@ function islemEkle() {
     state.islemler.push({ id, tip: "A", hisse: h, fiyat: al, adet: ad, kom, tarih: tar, kasaId, refId });
   } else {
     if (ad > (pf[h]?.adet || 0)) return toast("Portföyde yeterli lot yok.");
+    const mevcutUyari = uyarilariSimule();
+    const yeniUyari = uyarilariSimule({ tip: "S", hisse: h, fiyat: sat, adet: ad, kom, tarih: tar });
+    if (yeniUyari.length > mevcutUyari.length) {
+      return toast(`${isoToTr(tar)} tarihinde ${h} için yeterli lot yok (sonraki satışları bozar).`);
+    }
     const net = Math.round(((sat * ad) - kom) * 100) / 100;
     state.kasa.push({ id: kasaId, tip: "SATIS", tutar: net, tarih: tar, hisse: h, refId });
     state.islemler.push({ id, tip: "S", hisse: h, fiyat: sat, adet: ad, kom, tarih: tar, kasaId, refId });
   }
   ["tAl", "tSat", "tAd", "tKom"].forEach(i => document.getElementById(i).value = "");
-  kaydetState(); render(); toast("İşlem kaydedildi.");
+  kaydetState(); render(); bulutGonder(true); toast("İşlem kaydedildi.");
 }
 
 function kasaIslem(tip) {
   const tut = parseNum(document.getElementById("tKasa").value);
+  const tar = document.getElementById("dtKasa").value || bugunISO();
   if (tut <= 0) return toast("Geçerli tutar girin.");
   const { kasa } = hesapla();
   if (tip === "KC" && tut > kasa) return toast("Yetersiz kasa bakiyesi.");
-  const id = Date.now();
-  state.kasa.push({ id, tip, tutar: tut, tarih: bugunISO(), refId: yeniRefId() });
+  state.kasa.push({ id: Date.now(), tip, tutar: tut, tarih: tar, refId: yeniRefId() });
   document.getElementById("tKasa").value = "";
-  kaydetState(); render(); toast("Kasa güncellendi.");
+  kaydetState(); render(); bulutGonder(true); toast("Kasa güncellendi.");
 }
 
 function hisseEkle() {
@@ -925,7 +822,7 @@ function hisseEkle() {
   if (state.hisseler.includes(k)) return toast("Zaten listede var.");
   state.hisseler.push(k);
   document.getElementById("tYeniHisse").value = "";
-  kaydetState(); render(); toast(k + " eklendi.");
+  kaydetState(); render(); bulutGonder(true); toast(k + " eklendi.");
 }
 function hisseSil() {
   const k = document.getElementById("tYeniHisse").value.trim().toUpperCase() || document.getElementById("cmbHisse").value;
@@ -935,18 +832,27 @@ function hisseSil() {
   if (!confirm(`'${k}' hissesini takip listesinden silmek istediğinize emin misiniz?`)) return;
   state.hisseler = state.hisseler.filter(x => x !== k);
   document.getElementById("tYeniHisse").value = "";
-  kaydetState(); render(); toast(k + " silindi.");
+  kaydetState(); render(); bulutGonder(true); toast(k + " silindi.");
 }
 
-function kayitSil(kaynak, refId) {
-  if (!confirm("Bu kayıt silinecek ve bakiyeler güncellenecek. Onaylıyor musunuz?")) return;
+function kayitSil(kaynak, refId, id) {
+  let ekUyari = "";
   if (kaynak === "ISLEM") {
-    state.islemler = state.islemler.filter(x => x.refId !== refId);
-    state.kasa = state.kasa.filter(k => k.refId !== refId);
-  } else {
-    state.kasa = state.kasa.filter(k => k.refId !== refId);
+    const once = uyarilariSimule();
+    const sonra = uyarilariSimule(null, refId || null, id);
+    if (sonra.length > once.length) {
+      ekUyari = "\n\n⚠ DİKKAT: Bu kaydın silinmesi lot tutarsızlığı oluşturacak:\n" + sonra[sonra.length - 1];
+    }
   }
-  kaydetState(); render(); toast("Kayıt (REF_ID) silindi.");
+  if (!confirm("Bu kayıt silinecek ve bakiyeler güncellenecek. Onaylıyor musunuz?" + ekUyari)) return;
+  if (kaynak === "ISLEM") {
+    const hedef = state.islemler.find(x => (refId && x.refId === refId) || x.id === id);
+    state.islemler = state.islemler.filter(x => !((refId && x.refId === refId) || x.id === id));
+    state.kasa = state.kasa.filter(k => !((refId && k.refId === refId) || (hedef && hedef.kasaId != null && k.id === hedef.kasaId)));
+  } else {
+    state.kasa = state.kasa.filter(k => !((refId && k.refId === refId) || k.id === id));
+  }
+  kaydetState(); render(); bulutGonder(true); toast("Kayıt silindi.");
 }
 
 function hisseModalAc(h, adet) {
@@ -967,7 +873,7 @@ function hizliSatisDoldur() {
   document.getElementById("cmbHisse").value = h;
   document.getElementById("tAl").value = "0";
   document.getElementById("tAd").value = trSayi(adet);
-  document.getElementById("tSat").value = state.fiyatlar[h] !== undefined ? trPara(state.fiyatlar[h]) : "";
+  document.getElementById("tSat").value = state.fiyatlar[h] ? trPara(state.fiyatlar[h]) : "";
   komHesapla();
   toast(`${h} satış için aktarıldı.`);
 }
@@ -977,14 +883,21 @@ function alarmKaydet() {
   const h = seciliHisseModal.h;
   const hedef = parseNum(document.getElementById("mHedef").value);
   const stop = parseNum(document.getElementById("mStop").value);
+  for (const k of [...tetiklenenAlarmlar]) {
+    if (k.startsWith(h + "|")) tetiklenenAlarmlar.delete(k);
+  }
+  kaydetAlarmDurum();
   if (hedef <= 0 && stop <= 0) delete state.alarmlar[h];
   else state.alarmlar[h] = { hedef, stop };
   kaydetState(); render(); modalKapat("hisseModal");
+  bulutGonder(true);
+  alarmKontrol();
   toast(`${h} alarmı güncellendi.`);
 }
 
 function temettuModalAc() {
-  document.getElementById("tbHisse").innerHTML = state.hisseler.map(h => `<option value="${h}">${h}</option>`).join("");
+  if (!state.hisseler.length) return toast("Önce takip listenize en az bir hisse ekleyin.");
+  document.getElementById("tbHisse").innerHTML = state.hisseler.map(h => `<option value="${escapeHtml(h)}">${escapeHtml(h)}</option>`).join("");
   document.getElementById("tbTarih").value = bugunISO();
   document.getElementById("tbDeger").value = "";
   tbTurDegisti();
@@ -996,78 +909,103 @@ function tbTurDegisti() {
 }
 function temettuBedelsizKaydet() {
   const tur = document.getElementById("tbTur").value;
-  const h = (document.getElementById("tbHisse").value || "").trim().toUpperCase();
+  const h = document.getElementById("tbHisse").value;
   const val = parseNum(document.getElementById("tbDeger").value);
   const tar = document.getElementById("tbTarih").value || bugunISO();
   if (!h || val <= 0) return toast("Geçerli değer girin.");
-  const id = Date.now();
   const refId = yeniRefId();
   if (tur === "TEMETTU") {
-    state.kasa.push({ id, tip: "TEMETTU", tutar: val, tarih: tar, hisse: h, refId });
+    state.kasa.push({ id: Date.now(), tip: "TEMETTU", tutar: val, tarih: tar, hisse: h, refId });
   } else {
-    state.islemler.push({ id, tip: "B", hisse: h, fiyat: 0, adet: Math.trunc(val), kom: 0, tarih: tar, refId });
+    state.islemler.push({ id: Date.now(), tip: "B", hisse: h, fiyat: 0, adet: Math.trunc(val), kom: 0, tarih: tar, refId });
   }
   kaydetState(); render(); modalKapat("temModal");
+  bulutGonder(true);
   toast("Kurumsal işlem kaydedildi.");
 }
 
+async function tekFiyatCek(hisse) {
+  const hedefUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(hisse)}.IS?range=5d&interval=1d`;
+  const proxyler = [
+    url => `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`,
+    url => `https://corsproxy.io/?${encodeURIComponent(url)}`
+  ];
+  for (const p of proxyler) {
+    try {
+      const res = await fetch(p(hedefUrl));
+      if (!res.ok) continue;
+      const data = await res.json();
+      const meta = data?.chart?.result?.[0]?.meta;
+      if (meta?.regularMarketPrice) return Math.round(meta.regularMarketPrice * 100) / 100;
+    } catch (e) {}
+  }
+  return null;
+}
+
 async function fiyatCek(sessiz = false) {
-  if (fiyatCekiliyor) return;
   const { pf } = hesapla();
   const aktif = Object.entries(pf).filter(([, v]) => v.adet > 0).map(([h]) => h);
   if (!aktif.length) { if (!sessiz) toast("Portföyde aktif hisse yok."); return; }
 
   if (sessiz && !seansAcikMi()) {
-    toast("Oto güncelleme: Seans kapalı olduğu için bekleniyor (09:55–18:15).");
+    toast("Oto güncelleme: Seans kapalı (09:55–18:15).");
     return;
   }
 
-  const gecenSn = (Date.now() - sonFiyatZamani) / 1000;
-  const eksikVar = aktif.some(h => state.fiyatlar[h] === undefined);
-  if (gecenSn < 45 && !eksikVar) {
-    if (!sessiz) toast(`Fiyatlar güncel. ${Math.ceil(45 - gecenSn)} sn sonra tekrar deneyin.`);
+  const gecen = Date.now() - sonFiyatZamani;
+  const eksikVar = aktif.some(h => state.fiyatlar[h] == null);
+  if (gecen < FIYAT_COOLDOWN_MS && !eksikVar) {
+    if (!sessiz) toast(`Hız sınırı koruması için ${Math.ceil((FIYAT_COOLDOWN_MS - gecen) / 1000)} sn bekleyin.`);
     return;
   }
 
-  fiyatCekiliyor = true;
   const btn = document.getElementById("btnFiyat");
   btn.disabled = true; btn.textContent = "Çekiliyor...";
+  let basarili = 0;
 
-  try {
-    const res = await fetch(`/api/fiyat?hisseler=${encodeURIComponent(aktif.join(","))}`);
-    if (!res.ok) throw new Error("API erişim hatası");
-    const veriler = await res.json();
-    const adet = Object.keys(veriler).length;
+  await Promise.all(aktif.map(async h => {
+    const f = await tekFiyatCek(h);
+    if (f) { state.fiyatlar[h] = f; basarili++; }
+  }));
 
-    if (adet > 0) {
-      Object.assign(state.fiyatlar, veriler);
-      sonFiyatZamani = Date.now();
-      kaydetState(); render(); alarmKontrol();
-      toast(`${adet} hisse güncellendi (${new Date().toLocaleTimeString("tr-TR")})`);
-    } else if (!sessiz) {
-      toast("Fiyat verisi bulunamadı.");
-    }
-  } catch (e) {
-    if (!sessiz) toast("Fiyat alınamadı. İnternet bağlantınızı kontrol edin.");
-  } finally {
-    fiyatCekiliyor = false;
-    btn.disabled = false; btn.textContent = "Güncel Fiyatları Çek";
+  btn.disabled = false; btn.textContent = "BIST Fiyatlarını Çek";
+  if (basarili > 0) {
+    sonFiyatZamani = Date.now();
+    kaydetState(); render(); alarmKontrol();
+    bulutGonder(true);
+    toast(`${basarili} hisse güncellendi (${new Date().toLocaleTimeString("tr-TR")})`);
+  } else if (!sessiz) {
+    toast("Fiyat alınamadı. İnternet bağlantınızı kontrol edin.");
   }
 }
 
 function alarmKontrol() {
   const uyarilar = [];
+  const onceki = new Set(tetiklenenAlarmlar);
   for (const [h, a] of Object.entries(state.alarmlar)) {
     const gf = state.fiyatlar[h];
-    if (gf === undefined || gf === null) continue;
-    if (a.hedef > 0 && gf >= a.hedef && !tetiklenenAlarmlar.has(h + "H" + a.hedef)) {
-      tetiklenenAlarmlar.add(h + "H" + a.hedef);
-      uyarilar.push(`🎯 HEDEF: ${h} ${trPara(gf)} TL (Hedef: ${trPara(a.hedef)} TL)`);
+    if (gf == null) continue;
+    const hKey = `${h}|HEDEF|${Number(a.hedef)}`;
+    const sKey = `${h}|STOP|${Number(a.stop)}`;
+    if (a.hedef > 0 && gf >= a.hedef) {
+      if (!tetiklenenAlarmlar.has(hKey)) {
+        tetiklenenAlarmlar.add(hKey);
+        uyarilar.push(`🎯 HEDEF: ${h} ${trPara(gf)} TL (Hedef: ${trPara(a.hedef)} TL)`);
+      }
+    } else {
+      tetiklenenAlarmlar.delete(hKey);
     }
-    if (a.stop > 0 && gf <= a.stop && !tetiklenenAlarmlar.has(h + "S" + a.stop)) {
-      tetiklenenAlarmlar.add(h + "S" + a.stop);
-      uyarilar.push(`🛑 STOP-LOSS: ${h} ${trPara(gf)} TL (Stop: ${trPara(a.stop)} TL)`);
+    if (a.stop > 0 && gf <= a.stop) {
+      if (!tetiklenenAlarmlar.has(sKey)) {
+        tetiklenenAlarmlar.add(sKey);
+        uyarilar.push(`🛑 STOP-LOSS: ${h} ${trPara(gf)} TL (Stop: ${trPara(a.stop)} TL)`);
+      }
+    } else {
+      tetiklenenAlarmlar.delete(sKey);
     }
+  }
+  if (tetiklenenAlarmlar.size !== onceki.size || [...tetiklenenAlarmlar].some(x => !onceki.has(x))) {
+    kaydetAlarmDurum();
   }
   if (uyarilar.length) alert("ALARM TETİKLENDİ!\n\n" + uyarilar.join("\n"));
 }
@@ -1077,15 +1015,19 @@ function otoAyarDegisti() {
   const dk = parseInt(document.getElementById("cmbOto").value, 10);
   if (dk > 0) {
     otoTimer = setInterval(() => fiyatCek(true), dk * 60 * 1000);
-    if (seansAcikMi()) toast(`Oto güncelleme aktif: ${dk} dakikada bir`);
-    else toast(`Oto güncelleme aktif (${dk} dk). Seans kapalı olduğu için 09:55'te başlayacak.`);
+    toast(seansAcikMi()
+      ? `Oto güncelleme: ${dk} dakikada bir`
+      : `Oto güncelleme (${dk} dk) seans açılışında (09:55) devreye girecek.`);
   } else toast("Oto güncelleme kapalı");
 }
 
 function rapor(tur) {
   const d1 = document.getElementById("dt1").value;
   const d2 = document.getElementById("dt2").value;
-  const aralikta = t => (!d1 || t >= d1) && (!d2 || t <= d2);
+  const aralikta = t => {
+    const iso = trToIso(t);
+    return (!d1 || iso >= d1) && (!d2 || iso <= d2);
+  };
   let sonuc = 0;
 
   if (tur === "kom") {
@@ -1096,230 +1038,349 @@ function rapor(tur) {
     document.getElementById("lblRapor").textContent = "Çekilen: " + trPara(sonuc) + " TL";
   } else {
     const pf = {};
-    for (const x of state.islemler) {
-      const r = pozisyonGuncelle(pf, x);
-      if (x.tip === "S" && aralikta(x.tarih)) sonuc += r;
+    for (const x of kronolojik(state.islemler)) {
+      const { realize } = pozisyonGuncelle(pf, x);
+      if (x.tip === "S" && aralikta(x.tarih)) sonuc += realize;
     }
     document.getElementById("lblRapor").textContent = "Realize K/Z: " + trPara(sonuc, true) + " TL";
   }
 }
 
-function yedekIndirJson() {
-  modalKapat("yedekModal");
+// ---------- SUPABASE BULUT SENKRONİZASYONU ----------
+function veriImzasi(veri) {
+  if (!veri || typeof veri !== "object") return null;
+  const f = v => {
+    const n = Number(v);
+    return isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  };
+  const cmp = (a, b) => JSON.stringify(a) < JSON.stringify(b) ? -1 : (JSON.stringify(a) > JSON.stringify(b) ? 1 : 0);
+  const hisseler = (veri.hisseler || []).map(h => String(h).trim().toUpperCase()).filter(Boolean).sort();
+  const kasa = (veri.kasa || []).filter(k => k && typeof k === "object").map(k => [
+    String(k.tip || "").toUpperCase(), f(k.tutar), trToIso(k.tarih),
+    String(k.hisse || "").trim().toUpperCase(), String(k.refId || "")
+  ]).sort(cmp);
+  const islem = (veri.islemler || []).filter(x => x && typeof x === "object").map(x => [
+    String(x.tip || "").toUpperCase(), String(x.hisse || "").trim().toUpperCase(), f(x.fiyat),
+    Math.trunc(f(x.adet)), f(x.kom), trToIso(x.tarih), String(x.refId || "")
+  ]).sort(cmp);
+  const alarmlarObj = (veri.alarmlar && typeof veri.alarmlar === "object") ? veri.alarmlar : {};
+  const alarm = Object.entries(alarmlarObj)
+    .filter(([, v]) => v && typeof v === "object" && (f(v.hedef) > 0 || f(v.stop) > 0))
+    .map(([h, v]) => [String(h).trim().toUpperCase(), f(v.hedef), f(v.stop)])
+    .sort(cmp);
+  const kom = String(veri.komOran ?? "").trim();
+  return JSON.stringify([hisseler, kasa, islem, alarm, kom]);
+}
+
+function bulutButonGuncelle() {
+  const btn = document.getElementById("btnBulut");
+  if (!btn) return;
+  if (sbSession && sbSession.access_token && sbSession.user_id) {
+    const mail = sbSession.email || "";
+    const kisa = mail.includes("@") ? mail.split("@")[0] : mail;
+    btn.textContent = "☁ " + (kisa || "Aktif");
+    btn.title = `Bulut Senkronizasyonu Aktif (${mail})`;
+  } else {
+    btn.textContent = "☁ Bulut";
+    btn.title = "PC ve telefonunuzu otomatik eşitlemek için giriş yapın";
+  }
+}
+
+async function sbIstek(path, method = "GET", body = null, token = null, extraHeaders = {}) {
+  const headers = {
+    "apikey": SUPABASE_ANON_KEY,
+    "Content-Type": "application/json",
+    "Authorization": `Bearer ${token || SUPABASE_ANON_KEY}`,
+    ...extraHeaders
+  };
+  const res = await fetch(`${SUPABASE_URL}${path}`, {
+    method,
+    headers,
+    body: body !== null ? JSON.stringify(body) : undefined
+  });
+  const txt = await res.text();
+  let json = null;
+  try { json = txt ? JSON.parse(txt) : null; } catch {}
+  if (!res.ok) {
+    const msg = json?.msg || json?.error_description || json?.message || txt || `HTTP ${res.status}`;
+    const err = new Error(`HTTP ${res.status}: ${msg}`);
+    err.status = res.status;
+    throw err;
+  }
+  return json;
+}
+
+async function sbTokenYenile() {
+  if (!sbSession?.refresh_token) {
+    kaydetSession(null);
+    throw new Error("Oturum süresi doldu, lütfen yeniden giriş yapın.");
+  }
+  const res = await sbIstek("/auth/v1/token?grant_type=refresh_token", "POST", {
+    refresh_token: sbSession.refresh_token
+  });
+  if (!res?.access_token) {
+    kaydetSession(null);
+    throw new Error("Oturum yenilenemedi, lütfen yeniden giriş yapın.");
+  }
+  kaydetSession({
+    access_token: res.access_token,
+    refresh_token: res.refresh_token || sbSession.refresh_token,
+    user_id: res.user?.id || sbSession.user_id,
+    email: res.user?.email || sbSession.email || ""
+  });
+}
+
+async function sbBuluttanCek() {
+  if (!sbSession?.access_token) return null;
+  const path = `/rest/v1/portfolios?user_id=eq.${encodeURIComponent(sbSession.user_id)}&select=data,updated_at`;
+  try {
+    const rows = await sbIstek(path, "GET", null, sbSession.access_token);
+    return Array.isArray(rows) && rows.length ? rows[0] : null;
+  } catch (e) {
+    if (e.status === 401) {
+      await sbTokenYenile();
+      const rows = await sbIstek(path, "GET", null, sbSession.access_token);
+      return Array.isArray(rows) && rows.length ? rows[0] : null;
+    }
+    throw e;
+  }
+}
+
+async function sbBulutaYaz(payload) {
+  if (!sbSession?.access_token) return;
+  const body = {
+    user_id: sbSession.user_id,
+    data: payload,
+    updated_at: new Date().toISOString()
+  };
+  const hdr = { "Prefer": "resolution=merge-duplicates,return=minimal" };
+  const path = "/rest/v1/portfolios?on_conflict=user_id";
+  try {
+    await sbIstek(path, "POST", body, sbSession.access_token, hdr);
+  } catch (e) {
+    if (e.status === 401) {
+      await sbTokenYenile();
+      await sbIstek(path, "POST", body, sbSession.access_token, hdr);
+    } else throw e;
+  }
+}
+
+async function bulutGonder(sessiz = true) {
+  if (!sbSession?.access_token) return;
+  if (_syncBusy) {
+    if (_bekleyenSync?.mod !== "PULL") _bekleyenSync = { mod: "PUSH", sessiz: sessiz && (_bekleyenSync?.sessiz ?? true) };
+    return;
+  }
+  _syncBusy = true;
+  try {
+    await sbBulutaYaz(state);
+    if (!sessiz) toast("Veriler buluta kaydedildi.");
+  } catch (e) {
+    if (!sessiz) alert("Bulut Hatası:\n" + e.message);
+    else toast("Bulut uyarısı: " + e.message);
+  } finally {
+    _syncBusy = false;
+    const bek = _bekleyenSync; _bekleyenSync = null;
+    if (bek) bek.mod === "PULL" ? bulutCek(bek.sessiz) : bulutGonder(bek.sessiz);
+  }
+}
+
+async function bulutCek(sessiz = true) {
+  if (!sbSession?.access_token) return;
+  if (_syncBusy) {
+    _bekleyenSync = { mod: "PULL", sessiz };
+    return;
+  }
+  _syncBusy = true;
+  let otomatikGonder = false;
+  try {
+    const kayit = await sbBuluttanCek();
+    if (!kayit || !kayit.data || typeof kayit.data !== "object") {
+      otomatikGonder = true;
+      if (!sessiz) toast("Bulutta kayıt bulunamadı; yerel veriler buluta yüklenecek.");
+      return;
+    }
+    const bulutVeri = kayit.data;
+    const bulutZaman = isoZamanTr(kayit.updated_at);
+    if (veriImzasi(bulutVeri) === veriImzasi(state)) {
+      if (!sessiz) toast(`Bulut ve yerel veriler güncel (${bulutZaman}).`);
+      return;
+    }
+
+    const yerelBos = state.islemler.length === 0 && state.kasa.length === 0;
+    const bulutBos = (bulutVeri.islemler || []).length === 0 && (bulutVeri.kasa || []).length === 0;
+    if (bulutBos && !yerelBos) {
+      otomatikGonder = true;
+      return;
+    }
+
+    let uygula = true;
+    if (!yerelBos) {
+      uygula = confirm(
+        `Bulut hesabınızda bu cihazdakinden farklı bir portföy kaydı bulundu.\n` +
+        `Son Bulut Güncellemesi: ${bulutZaman}\n\n` +
+        `• Tamam: Buluttaki verileri bu cihaza indir\n` +
+        `• İptal: Bu cihazdaki verileri koru ve buluta yaz`
+      );
+      if (!uygula) {
+        otomatikGonder = true;
+        return;
+      }
+    }
+
+    const yeniState = {
+      hisseler: Array.isArray(bulutVeri.hisseler) ? bulutVeri.hisseler.map(h => String(h).trim().toUpperCase()).filter(Boolean) : [],
+      kasa: Array.isArray(bulutVeri.kasa) ? bulutVeri.kasa : [],
+      islemler: Array.isArray(bulutVeri.islemler) ? bulutVeri.islemler : [],
+      alarmlar: (bulutVeri.alarmlar && typeof bulutVeri.alarmlar === "object") ? bulutVeri.alarmlar : {},
+      fiyatlar: { ...state.fiyatlar, ...((bulutVeri.fiyatlar && typeof bulutVeri.fiyatlar === "object") ? bulutVeri.fiyatlar : {}) },
+      komOran: String(bulutVeri.komOran || "10").trim() || "10",
+      tema: (bulutVeri.tema === "light" || bulutVeri.tema === "dark") ? bulutVeri.tema : state.tema
+    };
+    refIdEksikTamamla(yeniState);
+    state = yeniState;
+    kaydetState();
+    document.getElementById("tOran").value = state.komOran;
+    temaUygula();
+    render();
+    if (veriImzasi(state) !== veriImzasi(bulutVeri)) {
+      otomatikGonder = true;
+    }
+    toast(`Bulut verileri (${bulutZaman}) aktarıldı.`);
+  } catch (e) {
+    if (!sessiz) alert("Bulut Senkronizasyon Hatası:\n" + e.message);
+    else toast("Bulut uyarısı: " + e.message);
+  } finally {
+    _syncBusy = false;
+    const bek = _bekleyenSync; _bekleyenSync = null;
+    if (bek) bek.mod === "PULL" ? bulutCek(bek.sessiz) : bulutGonder(bek.sessiz);
+    else if (otomatikGonder) bulutGonder(true);
+  }
+}
+
+function bulutModalAc() {
+  const icerik = document.getElementById("bulutIcerik");
+  if (sbSession?.access_token) {
+    icerik.innerHTML = `
+      <div class="cloud-badge">Aktif Bulut Hesabı:<br>${escapeHtml(sbSession.email || "")}</div>
+      <button class="btn btn-primary" style="margin-bottom:8px" onclick="modalKapat('bulutModal'); bulutGonder(false)">⬆ Bu Cihazdaki Verileri Buluta Gönder</button>
+      <button class="btn btn-amber" style="margin-bottom:8px" onclick="modalKapat('bulutModal'); bulutCek(false)">⬇ Buluttaki Verileri Bu Cihaza İndir</button>
+      <button class="btn btn-danger" onclick="bulutCikis()">🚪 Bulut Hesabından Çıkış Yap</button>
+    `;
+  } else {
+    icerik.innerHTML = `
+      <div style="font-size:12px; color:var(--muted); margin-bottom:10px;">
+        PC ve telefonunuzu otomatik eşitlemek için giriş yapın veya davet koduyla hesap oluşturun.
+      </div>
+      <div style="margin-bottom:8px"><label>E-posta</label><input id="sbEmail" type="email" placeholder="ornek@eposta.com"></div>
+      <div style="margin-bottom:8px"><label>Şifre</label><input id="sbPass" type="password" placeholder="En az 6 karakter"></div>
+      <div style="margin-bottom:10px"><label>Davet Kodu (Yeni Kayıt)</label><input id="sbInvite" placeholder="Yalnızca yeni kayıt için" style="text-transform:uppercase"></div>
+      <div class="row">
+        <button class="btn btn-primary" onclick="bulutGiris()">Giriş Yap</button>
+        <button class="btn btn-amber" onclick="bulutKayit()">Hesap Oluştur</button>
+      </div>
+    `;
+  }
+  document.getElementById("bulutModal").classList.add("open");
+}
+
+async function bulutGiris() {
+  const email = document.getElementById("sbEmail").value.trim();
+  const password = document.getElementById("sbPass").value;
+  if (!email || password.length < 6) return toast("Geçerli e-posta ve en az 6 karakterli şifre girin.");
+  try {
+    const res = await sbIstek("/auth/v1/token?grant_type=password", "POST", { email, password });
+    if (!res?.access_token) throw new Error("Giriş başarısız.");
+    kaydetSession({
+      access_token: res.access_token,
+      refresh_token: res.refresh_token || "",
+      user_id: res.user?.id,
+      email: res.user?.email || email
+    });
+    modalKapat("bulutModal");
+    toast("Bulut hesabına bağlanıldı. Eşitleniyor...");
+    bulutCek(false);
+  } catch (e) {
+    alert("Giriş Hatası:\n" + e.message);
+  }
+}
+
+async function bulutKayit() {
+  const email = document.getElementById("sbEmail").value.trim();
+  const password = document.getElementById("sbPass").value;
+  const code = document.getElementById("sbInvite").value.trim().toUpperCase();
+  if (!email || password.length < 6) return toast("Geçerli e-posta ve en az 6 karakterli şifre girin.");
+  if (!code) return toast("Yeni hesap için davet kodu gerekli.");
+  try {
+    const res = await sbIstek("/auth/v1/signup", "POST", {
+      email, password, data: { invite_code: code }
+    });
+    if (res?.access_token) {
+      kaydetSession({
+        access_token: res.access_token,
+        refresh_token: res.refresh_token || "",
+        user_id: res.user?.id,
+        email: res.user?.email || email
+      });
+      modalKapat("bulutModal");
+      toast("Hesap oluşturuldu ve bağlanıldı.");
+      bulutCek(false);
+    } else {
+      toast("Hesabınız oluşturuldu. Şimdi Giriş Yap'a basabilirsiniz.");
+    }
+  } catch (e) {
+    let msg = e.message;
+    if (/database error|invite|davet/i.test(msg)) msg = "Davet kodu geçersiz, pasif veya kullanım limiti dolmuş.";
+    alert("Kayıt Hatası:\n" + msg);
+  }
+}
+
+function bulutCikis() {
+  _bekleyenSync = null;
+  kaydetSession(null);
+  modalKapat("bulutModal");
+  toast("Bulut hesabından çıkış yapıldı.");
+}
+
+// ---------- YEDEK & CSV ----------
+function yedekIndir() {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = `DODNI_Portfoy_Mobil_Yedek_${bugunISO()}.json`;
-  a.click(); toast("Mobil (.json) yedeği indirildi.");
+  a.download = `DODNI_Portfoy_Yedek_${bugunISO()}.json`;
+  a.click(); toast("Yedek indirildi.");
 }
-
-async function yedekIndirZip() {
-  modalKapat("yedekModal");
-  if (typeof JSZip === "undefined") {
-    toast("ZIP modülü yüklenemedi, JSON olarak indiriliyor...");
-    return yedekIndirJson();
-  }
-  const zip = new JSZip();
-  zip.file("sntlst.txt", state.hisseler.join("\n") + (state.hisseler.length ? "\n" : ""));
-  zip.file("komisyon.txt", state.komOran || "10");
-  zip.file("tema.txt", state.tema || "dark");
-
-  const kasaLines = state.kasa.map(k => {
-    const trT = isoToTr(k.tarih);
-    const detay = k.hisse || "";
-    const rid = k.refId || yeniRefId();
-    return `${k.tip}|${Number(k.tutar).toFixed(2)}|${trT}|${detay}|${rid}`;
-  });
-  zip.file("kasa.txt", kasaLines.join("\n") + (kasaLines.length ? "\n" : ""));
-
-  const islemLines = state.islemler.map(x => {
-    const rid = x.refId || yeniRefId();
-    return `${x.tip}|${x.hisse}|${Number(x.fiyat).toFixed(2)}|${x.adet}|${Number(x.kom).toFixed(2)}|${isoToTr(x.tarih)}|${rid}`;
-  });
-  zip.file("datac.txt", islemLines.join("\n") + (islemLines.length ? "\n" : ""));
-
-  const alarmLines = Object.entries(state.alarmlar)
-    .filter(([, v]) => v.hedef > 0 || v.stop > 0)
-    .map(([h, v]) => `${h}|${Number(v.hedef).toFixed(2)}|${Number(v.stop).toFixed(2)}`);
-  zip.file("alarmlar.txt", alarmLines.join("\n") + (alarmLines.length ? "\n" : ""));
-
-  const content = await zip.generateAsync({ type: "blob" });
-  const a = document.createElement("a");
-  a.href = URL.createObjectURL(content);
-  a.download = `DODNI_Portfoy_PC_Yedek_${bugunISO()}.zip`;
-  a.click(); toast("PC uyumlu (.zip) yedeği indirildi.");
-}
-
-function dogrulaVeHazirlaState(veri) {
-  if (!veri || typeof veri !== "object" || Array.isArray(veri)) {
-    throw new Error("Geçersiz JSON kök yapısı.");
-  }
-  if (!Array.isArray(veri.islemler) || !Array.isArray(veri.kasa)) {
-    throw new Error("Eksik veya hatalı işlem/kasa listesi.");
-  }
-
-  const yeniHisseler = Array.isArray(veri.hisseler)
-    ? veri.hisseler.map(h => String(h).trim().toUpperCase()).filter(Boolean)
-    : ["ASELS", "THYAO"];
-
-  const yeniIslemler = veri.islemler.map((x, idx) => {
-    if (!x || typeof x !== "object") throw new Error(`İşlem #${idx + 1} hatalı.`);
-    const tip = String(x.tip || "").trim().toUpperCase();
-    if (!["A", "S", "B"].includes(tip)) throw new Error(`Geçersiz işlem tipi: ${tip}`);
-    const hisse = String(x.hisse || "").trim().toUpperCase();
-    const fiyat = Number(x.fiyat);
-    const adet = Math.trunc(Number(x.adet));
-    const kom = Number(x.kom || 0);
-    const tarih = String(x.tarih || "").trim();
-    if (!hisse || isNaN(fiyat) || isNaN(adet) || isNaN(kom) || !gecerliIsoTarih(tarih)) {
-      throw new Error(`İşlem #${idx + 1} alanları geçersiz.`);
-    }
-    return {
-      id: Number(x.id) || (Date.now() + 10000 + idx),
-      tip, hisse, fiyat, adet, kom, tarih,
-      kasaId: x.kasaId ?? null,
-      refId: String(x.refId || yeniRefId()).trim()
-    };
-  });
-
-  const yeniKasa = veri.kasa.map((k, idx) => {
-    if (!k || typeof k !== "object") throw new Error(`Kasa #${idx + 1} hatalı.`);
-    const tip = String(k.tip || "").trim().toUpperCase();
-    if (!["KE", "KC", "ALIS", "SATIS", "TEMETTU"].includes(tip)) throw new Error(`Geçersiz kasa tipi: ${tip}`);
-    const tutar = Number(k.tutar);
-    const tarih = String(k.tarih || "").trim();
-    if (isNaN(tutar) || !gecerliIsoTarih(tarih)) {
-      throw new Error(`Kasa #${idx + 1} alanları geçersiz.`);
-    }
-    const kayit = {
-      id: Number(k.id) || (Date.now() + idx),
-      tip, tutar, tarih,
-      refId: String(k.refId || yeniRefId()).trim()
-    };
-    if (k.hisse) kayit.hisse = String(k.hisse).trim().toUpperCase();
-    return kayit;
-  });
-
-  const yeniAlarmlar = {};
-  if (veri.alarmlar && typeof veri.alarmlar === "object") {
-    for (const [h, v] of Object.entries(veri.alarmlar)) {
-      const hedef = Number(v?.hedef || 0);
-      const stop = Number(v?.stop || 0);
-      if (!isNaN(hedef) && !isNaN(stop) && (hedef > 0 || stop > 0)) {
-        yeniAlarmlar[h.trim().toUpperCase()] = { hedef, stop };
-      }
-    }
-  }
-
-  return {
-    hisseler: yeniHisseler.length ? yeniHisseler : ["ASELS", "THYAO"],
-    kasa: yeniKasa,
-    islemler: yeniIslemler,
-    alarmlar: yeniAlarmlar,
-    fiyatlar: (veri.fiyatlar && typeof veri.fiyatlar === "object") ? veri.fiyatlar : state.fiyatlar,
-    komOran: String(veri.komOran || "10").trim() || "10",
-    tema: ["dark", "light"].includes(String(veri.tema).toLowerCase()) ? String(veri.tema).toLowerCase() : state.tema
-  };
-}
-
-async function yedekYukle(e) {
+function yedekYukle(e) {
   const file = e.target.files[0]; if (!file) return;
-  try {
-    if (file.name.toLowerCase().endsWith(".zip")) {
-      if (typeof JSZip === "undefined") throw new Error("ZIP modülü hazır değil.");
-      const zip = await JSZip.loadAsync(file);
-      const oku = async (ad) => zip.file(ad) ? await zip.file(ad).async("string") : "";
-
-      const hisseTxt = await oku("sntlst.txt");
-      const kasaTxt = await oku("kasa.txt");
-      const islemTxt = await oku("datac.txt");
-      const alarmTxt = await oku("alarmlar.txt");
-      const komTxt = await oku("komisyon.txt");
-      const temaTxt = await oku("tema.txt");
-
-      const hisseler = hisseTxt.split(/\r?\n/).map(s => s.trim().toUpperCase()).filter(Boolean);
-      const baseId = Date.now();
-      const kasa = [];
-      const refToKasaId = {};
-
-      kasaTxt.split(/\r?\n/).forEach((s, idx) => {
-        const p = s.trim().split("|");
-        if (p.length >= 3) {
-          const kid = baseId + idx;
-          const rid = (p.length >= 5 && p[4].trim()) ? p[4].trim() : yeniRefId();
-          const item = { id: kid, tip: p[0].trim().toUpperCase(), tutar: parseFloat(p[1]), tarih: trToIso(p[2]), refId: rid };
-          if (p.length >= 4 && p[3].trim()) item.hisse = p[3].trim().toUpperCase();
-          refToKasaId[rid] = kid;
-          kasa.push(item);
-        }
-      });
-
-      const islemler = [];
-      islemTxt.split(/\r?\n/).forEach((s, idx) => {
-        const p = s.trim().split("|");
-        if (p.length >= 6) {
-          const [tip, h, fy, ad, kom, tar] = p;
-          const refId = (p.length >= 7 && p[6].trim()) ? p[6].trim() : yeniRefId();
-          const ff = parseFloat(fy), ai = parseInt(ad, 10), kf = parseFloat(kom);
-          const isoT = trToIso(tar);
-          let kasaId = refToKasaId[refId] || null;
-          if (!kasaId && (tip === "A" || tip === "S")) {
-            const hTip = tip === "A" ? "ALIS" : "SATIS";
-            const hTut = tip === "A" ? (ff * ai) + kf : (ff * ai) - kf;
-            const eslesen = kasa.find(k => !k._used && k.tip === hTip && Math.abs(k.tutar - hTut) < 0.02 && k.tarih === isoT);
-            if (eslesen) { kasaId = eslesen.id; eslesen._used = true; }
-          }
-          islemler.push({ id: baseId + 10000 + idx, tip: tip.trim().toUpperCase(), hisse: h.trim().toUpperCase(), fiyat: ff, adet: ai, kom: kf, tarih: isoT, kasaId, refId });
-        }
-      });
-      kasa.forEach(k => delete k._used);
-
-      const alarmlar = {};
-      alarmTxt.split(/\r?\n/).forEach(s => {
-        const p = s.trim().split("|");
-        if (p.length >= 3) {
-          const hedef = parseFloat(p[1]) || 0, stop = parseFloat(p[2]) || 0;
-          if (hedef > 0 || stop > 0) alarmlar[p[0].trim().toUpperCase()] = { hedef, stop };
-        }
-      });
-
-      const dogrulanmis = dogrulaVeHazirlaState({
-        hisseler, kasa, islemler, alarmlar,
-        komOran: komTxt.trim() || "10",
-        tema: temaTxt.trim().toLowerCase() || state.tema
-      });
-
-      state = dogrulanmis;
-      document.getElementById("tOran").value = state.komOran;
-      kaydetState(); temaUygula(); render(); toast("PC (.zip) yedeği doğrulandı ve geri yüklendi.");
-    } else {
-      const text = await file.text();
-      const veri = JSON.parse(text);
-      const dogrulanmis = dogrulaVeHazirlaState(veri);
-      state = dogrulanmis;
-      document.getElementById("tOran").value = state.komOran;
-      kaydetState(); temaUygula(); render(); toast("Mobil (.json) yedeği doğrulandı ve geri yüklendi.");
-    }
-  } catch (err) {
-    toast("Yedek doğrulanamadı (mevcut verileriniz korundu).");
-  }
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const veri = JSON.parse(r.result);
+      if (!veri || !Array.isArray(veri.islemler) || !Array.isArray(veri.kasa)) throw new Error();
+      if (!confirm("Mevcut tüm verileriniz seçtiğiniz yedekle değiştirilecektir. Devam edilsin mi?")) return;
+      const yeniState = Object.assign({
+        hisseler: [], kasa: [], islemler: [], alarmlar: {}, fiyatlar: {}, komOran: "10", tema: state.tema
+      }, veri);
+      refIdEksikTamamla(yeniState);
+      state = yeniState;
+      kaydetState();
+      document.getElementById("tOran").value = state.komOran || "10";
+      temaUygula(); render(); bulutGonder(true);
+      toast("Yedek geri yüklendi.");
+    } catch { toast("Geçersiz yedek dosyası."); }
+  };
+  r.readAsText(file);
   e.target.value = "";
 }
-
 function csvIndir() {
   const { pf } = hesapla();
   let csv = "\uFEFFHisse;Adet;Ort. Maliyet;Toplam Maliyet;Guncel Fiyat;Guncel Deger;Kar/Zarar\n";
   for (const [h, v] of Object.entries(pf)) {
     if (v.adet <= 0) continue;
-    const gf = state.fiyatlar[h];
-    if (gf !== undefined && gf !== null) {
-      const deg = gf * v.adet;
-      csv += `${h};${v.adet};${trPara(v.ort)};${trPara(v.mal)};${trPara(gf)};${trPara(deg)};${trPara(deg - v.mal)}\n`;
-    } else {
-      csv += `${h};${v.adet};${trPara(v.ort)};${trPara(v.mal)};;;\n`;
-    }
+    const gf = state.fiyatlar[h] ?? v.ort;
+    const deg = gf * v.adet;
+    csv += `${h};${v.adet};${trPara(v.ort)};${trPara(v.mal)};${trPara(gf)};${trPara(deg)};${trPara(deg - v.mal)}\n`;
   }
-  csv += `\n${YASAL_UYARI_CSV}\n`;
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
   a.download = `DODNI_Portfoy_Rapor_${bugunISO()}.csv`;
@@ -1330,12 +1391,16 @@ function csvIndir() {
 yukleState();
 document.getElementById("tOran").value = state.komOran || "10";
 document.getElementById("dtIslem").value = bugunISO();
+document.getElementById("dtKasa").value = bugunISO();
 const birAyOnce = new Date(); birAyOnce.setMonth(birAyOnce.getMonth() - 1);
-document.getElementById("dt1").value = birAyOnce.toISOString().slice(0, 10);
+document.getElementById("dt1").value = `${birAyOnce.getFullYear()}-${String(birAyOnce.getMonth()+1).padStart(2,"0")}-${String(birAyOnce.getDate()).padStart(2,"0")}`;
 document.getElementById("dt2").value = bugunISO();
+bulutButonGuncelle();
 temaUygula();
 render();
-bulutOturumBaslat();
+if (sbSession?.access_token) {
+  setTimeout(() => bulutCek(true), 800);
+}
 </script>
 </body>
 </html>
