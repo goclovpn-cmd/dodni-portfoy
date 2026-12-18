@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.bist_pro_theta.twa",
+        "sha256_cert_fingerprints": ["DF:65:BD:1A:F3:98:EB:D2:5F:48:BF:11:AA:B8:92:1A:4B:0D:14:3E:2A:34:CB:10:08:99:59:95:79:08:01:56"]
+      }
+    }]
