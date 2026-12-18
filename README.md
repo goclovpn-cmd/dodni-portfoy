@@ -46,6 +46,10 @@ Uygulama bulut bağlantısı olmadan yerel dosyalarla tam kapasite çalışır. 
 4. **Project Settings → API Keys** sayfasından `Project URL` ve `anon/publishable` anahtarını kopyalayın.
 5. `dodni.py` ve `index.html` dosyalarının en üstündeki `SUPABASE_URL` ve `SUPABASE_ANON_KEY` alanlarına kendi bilgilerinizi yazın.
 
+## Android Uygulaması (PWA / TWA)
+- **Web / PWA:** `https://bist-pro-theta.vercel.app/` adresini Android Chrome'da açıp **Ana Ekrana Ekle / Uygulamayı Yükle** seçeneğiyle tam ekran kullanabilirsiniz.
+- **Android (TWA / APK):** Uygulama **PWABuilder / Trusted Web Activity (TWA)** uyumludur (`icon-192.png`, `icon-512.png`, `sw.js` ve `.well-known/assetlinks.json` hazırdır). Paket adı: `app.vercel.bist_pro_theta.twa`. Doğrulama dosyası sayesinde APK kurulduğunda tarayıcı adres çubuğu olmadan tam ekran uygulama olarak açılır.
+
 ## Yasal Uyarı (Disclaimer)
 
 > Bu proje yalnızca eğitim ve kişisel portföy takibi amacıyla açık kaynak olarak geliştirilmiştir. Borsa İstanbul A.Ş. veya Yahoo Finance ile hiçbir resmi bağlantısı bulunmamaktadır. Uygulamada gösterilen fiyat verileri Yahoo Finance üzerinden sağlanmakta olup gecikmeli veya hatalı olabilir; **kesinlikle yatırım tavsiyesi niteliği taşımaz.**
