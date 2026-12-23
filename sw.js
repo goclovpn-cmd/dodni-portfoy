@@ -1,4 +1,4 @@
-const CACHE_NAME = "dodni-portfoy-v1";
+const CACHE_NAME = "dodni-portfoy-v2";
 const SHELL_ASSETS = [
   "./",
   "./index.html",

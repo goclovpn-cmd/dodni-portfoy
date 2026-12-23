@@ -925,6 +925,32 @@ function temettuBedelsizKaydet() {
   toast("Kurumsal işlem kaydedildi.");
 }
 
+const FIYAT_API = location.protocol.startsWith("http") ? "/api/fiyat" : "https://bist-pro-theta.vercel.app/api/fiyat";
+
+async function zamanAsimliFetch(url, ms) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), ms);
+  try { return await fetch(url, { signal: ctrl.signal }); }
+  finally { clearTimeout(t); }
+}
+
+// 1. kaynak: kendi Vercel fiyat servisimiz (tek istekte tüm hisseler)
+async function apiFiyatCek(hisseler) {
+  const sonuc = {};
+  try {
+    const qs = [...hisseler].sort().map(encodeURIComponent).join(",");
+    const res = await zamanAsimliFetch(`${FIYAT_API}?hisseler=${qs}`, 20000);
+    if (!res.ok) return sonuc;
+    const data = await res.json();
+    for (const h of hisseler) {
+      const v = Number(data?.[h]);
+      if (isFinite(v) && v > 0) sonuc[h] = Math.round(v * 100) / 100;
+    }
+  } catch (e) {}
+  return sonuc;
+}
+
+// 2. kaynak (yedek): genel CORS proxy'leri — yalnızca servisten gelmeyen hisseler için, sırayla
 async function tekFiyatCek(hisse) {
   const hedefUrl = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(hisse)}.IS?range=5d&interval=1d`;
   const proxyler = [
@@ -933,7 +959,7 @@ async function tekFiyatCek(hisse) {
   ];
   for (const p of proxyler) {
     try {
-      const res = await fetch(p(hedefUrl));
+      const res = await zamanAsimliFetch(p(hedefUrl), 8000);
       if (!res.ok) continue;
       const data = await res.json();
       const meta = data?.chart?.result?.[0]?.meta;
@@ -962,21 +988,30 @@ async function fiyatCek(sessiz = false) {
 
   const btn = document.getElementById("btnFiyat");
   btn.disabled = true; btn.textContent = "Çekiliyor...";
-  let basarili = 0;
+  let gelen = {};
+  try {
+    gelen = await apiFiyatCek(aktif);
+    for (const h of aktif.filter(x => gelen[x] == null)) {
+      const f = await tekFiyatCek(h);
+      if (f) gelen[h] = f;
+    }
+  } finally {
+    btn.disabled = false; btn.textContent = "BIST Fiyatlarını Çek";
+  }
 
-  await Promise.all(aktif.map(async h => {
-    const f = await tekFiyatCek(h);
-    if (f) { state.fiyatlar[h] = f; basarili++; }
-  }));
-
-  btn.disabled = false; btn.textContent = "BIST Fiyatlarını Çek";
+  const basarili = Object.keys(gelen).length;
+  const kalan = aktif.filter(h => gelen[h] == null);
   if (basarili > 0) {
-    sonFiyatZamani = Date.now();
+    Object.assign(state.fiyatlar, gelen);
+    if (!kalan.length) sonFiyatZamani = Date.now();
     kaydetState(); render(); alarmKontrol();
     bulutGonder(true);
-    toast(`${basarili} hisse güncellendi (${new Date().toLocaleTimeString("tr-TR")})`);
+    const saat = new Date().toLocaleTimeString("tr-TR");
+    toast(kalan.length
+      ? `${basarili}/${aktif.length} hisse güncellendi (${saat}). Alınamayan: ${kalan.join(", ")}`
+      : `${basarili} hisse güncellendi (${saat})`);
   } else if (!sessiz) {
-    toast("Fiyat alınamadı. İnternet bağlantınızı kontrol edin.");
+    toast("Fiyat servisine ulaşılamadı. Birkaç saniye sonra tekrar deneyin.");
   }
 }
 
