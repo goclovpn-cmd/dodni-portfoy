@@ -1,10 +1,10 @@
-import sys, os, traceback, json, zipfile, time, ssl, base64
+import sys, os, math, traceback, json, zipfile, time, ssl, base64
 import urllib.request, urllib.error
 from datetime import datetime, date, timezone, timedelta
 from PyQt5.QtWidgets import (QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QGridLayout, QLabel, QLineEdit, QPushButton, QComboBox, QDateEdit, QListWidget,
     QListWidgetItem, QGroupBox, QTableWidget, QTableWidgetItem, QHeaderView, QFileDialog,
-    QMessageBox, QMenu, QAbstractItemView, QDialog, QTabWidget)
+    QMessageBox, QMenu, QAbstractItemView, QDialog, QTabWidget, QToolTip)
 from PyQt5.QtCore import QTimer, QDate, QThread, pyqtSignal, Qt, QRectF
 from PyQt5.QtGui import QColor, QPainter, QPen, QFont
 
@@ -1237,15 +1237,23 @@ class DodniPastaGrafik(QWidget):
         super().__init__(parent)
         self.veriler = {}
         self.tema = "dark"
-        self.setMinimumWidth(300)
-        self.setMinimumHeight(230)
+        self.secili_hisse = None
+        self._dilimler = []
+        self._lejant_alanlari = []
+        self._merkez = (0.0, 0.0)
+        self._r_dis = 0.0
+        self._r_ic = 0.0
+        self.setMinimumWidth(340)
+        self.setMinimumHeight(210)
+        self.setMouseTracking(True)
+        # Okabe–Ito tabanlı renk körlüğü dostu yüksek kontrastlı paletler
         self.renkler_dark = [
-            QColor("#00d2ff"), QColor("#ffaa00"), QColor("#2ecc71"), QColor("#e74c3c"),
-            QColor("#9b59b6"), QColor("#3498db"), QColor("#e67e22"), QColor("#1abc9c"),
+            QColor("#56B4E9"), QColor("#E69F00"), QColor("#CC79A7"), QColor("#F0E442"),
+            QColor("#009E73"), QColor("#D55E00"), QColor("#0072B2"), QColor("#E5E7EB"),
         ]
         self.renkler_light = [
-            QColor("#0f4c81"), QColor("#d97706"), QColor("#15803d"), QColor("#dc2626"),
-            QColor("#7c3aed"), QColor("#0284c7"), QColor("#ea580c"), QColor("#0d9488"),
+            QColor("#0072B2"), QColor("#E69F00"), QColor("#AA3377"), QColor("#009E73"),
+            QColor("#D55E00"), QColor("#56B4E9"), QColor("#B8860B"), QColor("#334155"),
         ]
 
     def set_tema(self, mod):
@@ -1254,7 +1262,63 @@ class DodniPastaGrafik(QWidget):
 
     def guncelle(self, yeni_veriler):
         self.veriler = {k: v for k, v in yeni_veriler.items() if v > 0}
+        if self.secili_hisse not in self.veriler:
+            self.secili_hisse = None
         self.update()
+
+    def _noktadaki_hedef(self, pos):
+        for rect, hisse in self._lejant_alanlari:
+            if rect.contains(pos):
+                return "LEJANT", hisse
+        if not self._dilimler:
+            return "BOS", None
+        cx, cy = self._merkez
+        dx = pos.x() - cx
+        dy = pos.y() - cy
+        dist = math.hypot(dx, dy)
+        if dist < self._r_ic:
+            return "MERKEZ", None
+        if self._r_ic <= dist <= self._r_dis + 10:
+            aci = (math.degrees(math.atan2(dx, -dy)) + 360.0) % 360.0
+            for d in self._dilimler:
+                if d["bas"] <= aci < d["bit"]:
+                    return "DILIM", d["hisse"]
+            return "DILIM", self._dilimler[-1]["hisse"]
+        return "BOS", None
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            tur, hisse = self._noktadaki_hedef(event.pos())
+            if tur in ("DILIM", "LEJANT"):
+                self.secili_hisse = None if self.secili_hisse == hisse else hisse
+            else:
+                self.secili_hisse = None
+            self.update()
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        tur, hisse = self._noktadaki_hedef(event.pos())
+        if tur in ("DILIM", "LEJANT"):
+            self.setCursor(Qt.PointingHandCursor)
+            bilgi = next((d for d in self._dilimler if d["hisse"] == hisse), None)
+            if bilgi:
+                QToolTip.showText(
+                    event.globalPos(),
+                    f"{hisse} — %{bilgi['yuzde']:.1f} ({tr_para(bilgi['deger'])} TL)",
+                    self,
+                )
+        elif tur == "MERKEZ" and self.secili_hisse:
+            self.setCursor(Qt.PointingHandCursor)
+            QToolTip.showText(event.globalPos(), "Toplam görünüme dönmek için tıklayın", self)
+        else:
+            self.setCursor(Qt.ArrowCursor)
+            QToolTip.hideText()
+        super().mouseMoveEvent(event)
+
+    def leaveEvent(self, event):
+        self.setCursor(Qt.ArrowCursor)
+        QToolTip.hideText()
+        super().leaveEvent(event)
 
     def paintEvent(self, event):
         painter = QPainter(self)
@@ -1265,10 +1329,10 @@ class DodniPastaGrafik(QWidget):
 
         bg_renk = QColor("#090d12") if koyu else QColor("#ffffff")
         cerceve_renk = QColor("#1c3144") if koyu else QColor("#cbd5e1")
-        vurgu_renk = QColor("#00d2ff") if koyu else QColor("#0f4c81")
-        bos_yazi_renk = QColor("#5c768d") if koyu else QColor("#64748b")
-        merkez_yazi_renk = QColor("#e2eef7") if koyu else QColor("#0f172a")
-        lejant_yazi_renk = QColor("#d0e1f0") if koyu else QColor("#1e293b")
+        vurgu_renk = QColor("#56B4E9") if koyu else QColor("#0072B2")
+        bos_yazi_renk = QColor("#7f9bb3") if koyu else QColor("#475569")
+        merkez_yazi_renk = QColor("#eef5fc") if koyu else QColor("#0f172a")
+        lejant_yazi_renk = QColor("#d8e6f2") if koyu else QColor("#1e293b")
         palet = self.renkler_dark if koyu else self.renkler_light
 
         painter.fillRect(0, 0, w, h, bg_renk)
@@ -1277,7 +1341,10 @@ class DodniPastaGrafik(QWidget):
         painter.drawRect(0, 0, w - 1, h - 1)
         painter.setPen(QPen(vurgu_renk, 2))
         painter.drawLine(0, 0, 12, 0); painter.drawLine(0, 0, 0, 12)
-        painter.drawLine(w-1, h-1, w-13, h-1); painter.drawLine(w-1, h-1, w-1, h-13)
+        painter.drawLine(w - 1, h - 1, w - 13, h - 1); painter.drawLine(w - 1, h - 1, w - 1, h - 13)
+
+        self._dilimler = []
+        self._lejant_alanlari = []
 
         toplam = sum(self.veriler.values())
         if toplam <= 0:
@@ -1288,53 +1355,126 @@ class DodniPastaGrafik(QWidget):
 
         sirali = sorted(self.veriler.items(), key=lambda x: x[1], reverse=True)
 
-        cap = min(int(w * 0.48), h - 28)
-        cap = max(cap, 90)
-        sol_x = 14
-        ust_y = (h - cap) // 2
+        cap = max(96, min(int(w * 0.44), h - 38))
+        sol_x = 18
+        ust_y = (h - cap) // 2 - 4
+        ic_cap = cap * 0.56
         rect = QRectF(sol_x, ust_y, cap, cap)
+        self._merkez = (sol_x + cap / 2.0, ust_y + cap / 2.0)
+        self._r_dis = cap / 2.0
+        self._r_ic = ic_cap / 2.0
 
-        baslangic_aci = 90 * 16
+        cum_deg = 0.0
         for i, (hisse, deger) in enumerate(sirali):
-            oran = deger / toplam
-            yay_aci = -int(round(oran * 360 * 16))
+            span_deg = (360.0 - cum_deg) if i == len(sirali) - 1 else (deger / toplam) * 360.0
+            qt_start = int(round((90.0 - cum_deg) * 16))
+            qt_span = -int(round(span_deg * 16))
             if i == len(sirali) - 1:
-                yay_aci = -(360 * 16) - (baslangic_aci - 90 * 16)
-
+                qt_span = -(360 * 16) - (qt_start - 90 * 16)
             renk = palet[i % len(palet)]
-            painter.setBrush(renk)
-            painter.setPen(QPen(bg_renk, 2))
-            painter.drawPie(rect, baslangic_aci, yay_aci)
-            baslangic_aci += yay_aci
+            self._dilimler.append({
+                "hisse": hisse,
+                "deger": deger,
+                "yuzde": (deger / toplam) * 100.0,
+                "bas": cum_deg,
+                "bit": cum_deg + span_deg,
+                "qt_start": qt_start,
+                "qt_span": qt_span,
+                "renk": renk,
+            })
+            cum_deg += span_deg
 
-        ic_cap = cap * 0.58
+        # Önce seçili olmayan dilimler, en son seçili dilim (kalın çerçeve üstte kalsın)
+        secili_dilim = None
+        for d in self._dilimler:
+            if d["hisse"] == self.secili_hisse:
+                secili_dilim = d
+                continue
+            renk_ciz = QColor(d["renk"])
+            if self.secili_hisse is not None:
+                renk_ciz.setAlpha(85)
+            painter.setBrush(renk_ciz)
+            painter.setPen(QPen(bg_renk, 2))
+            painter.drawPie(rect, d["qt_start"], d["qt_span"])
+
+        if secili_dilim is not None:
+            mid_deg = (secili_dilim["bas"] + secili_dilim["bit"]) / 2.0
+            mid_rad = math.radians(mid_deg)
+            dx = math.sin(mid_rad) * 7.0
+            dy = -math.cos(mid_rad) * 7.0
+            painter.setBrush(QColor(secili_dilim["renk"]))
+            painter.setPen(QPen(merkez_yazi_renk, 2.5))
+            painter.drawPie(rect.translated(dx, dy), secili_dilim["qt_start"], secili_dilim["qt_span"])
+
         ic_rect = QRectF(sol_x + (cap - ic_cap) / 2, ust_y + (cap - ic_cap) / 2, ic_cap, ic_cap)
         painter.setBrush(bg_renk)
-        painter.setPen(QPen(vurgu_renk, 1))
+        painter.setPen(QPen(vurgu_renk, 1.5 if secili_dilim else 1))
         painter.drawEllipse(ic_rect)
 
-        painter.setPen(merkez_yazi_renk)
-        painter.setFont(QFont("Bahnschrift", 9, QFont.Bold))
-        painter.drawText(ic_rect, Qt.AlignCenter, f"TOPLAM\n{tr_para(toplam)}")
+        if secili_dilim is not None:
+            cx, cy = self._merkez
+            r_w = ic_cap - 10
+            painter.setPen(vurgu_renk)
+            painter.setFont(QFont("Bahnschrift", 10, QFont.Bold))
+            painter.drawText(QRectF(cx - r_w / 2, cy - 28, r_w, 18), Qt.AlignCenter, secili_dilim["hisse"])
 
-        lejant_x = int(sol_x + cap + 16)
-        lejant_y = max(18, ust_y + 4)
-        satir_yukseklik = 22
+            painter.setPen(merkez_yazi_renk)
+            painter.setFont(QFont("Consolas", 10, QFont.Bold))
+            painter.drawText(QRectF(cx - r_w / 2, cy - 9, r_w, 18), Qt.AlignCenter, f"%{secili_dilim['yuzde']:.1f}")
+
+            painter.setPen(bos_yazi_renk)
+            painter.setFont(QFont("Bahnschrift", 8, QFont.Bold))
+            painter.drawText(QRectF(cx - r_w / 2, cy + 9, r_w, 16), Qt.AlignCenter, f"{tr_para(secili_dilim['deger'])} TL")
+        else:
+            painter.setPen(merkez_yazi_renk)
+            painter.setFont(QFont("Bahnschrift", 9, QFont.Bold))
+            painter.drawText(ic_rect, Qt.AlignCenter, f"TOPLAM\n{tr_para(toplam)}")
+
+        lejant_x = int(sol_x + cap + 18)
+        lejant_y = max(14, ust_y + 2)
+        satir_yukseklik = 23
 
         painter.setFont(QFont("Consolas", 10, QFont.Bold))
-        for i, (hisse, deger) in enumerate(sirali[:8]):
-            if lejant_y + satir_yukseklik > h - 6:
+        for d in self._dilimler[:8]:
+            if lejant_y + satir_yukseklik > h - 20:
                 break
-            renk = palet[i % len(palet)]
-            yuzde = (deger / toplam) * 100
+            hisse = d["hisse"]
+            yuzde = d["yuzde"]
+            renk = d["renk"]
+            satir_rect = QRectF(lejant_x - 4, lejant_y - 3, max(120, w - lejant_x - 6), satir_yukseklik - 1)
+            self._lejant_alanlari.append((satir_rect, hisse))
 
-            painter.setBrush(renk)
-            painter.setPen(QPen(bg_renk, 1))
-            painter.drawRect(lejant_x, lejant_y, 12, 12)
+            secili_mi = (hisse == self.secili_hisse)
+            if secili_mi:
+                hl_bg = QColor(vurgu_renk)
+                hl_bg.setAlpha(45)
+                painter.setBrush(hl_bg)
+                painter.setPen(QPen(vurgu_renk, 1))
+                painter.drawRoundedRect(satir_rect, 3, 3)
 
-            painter.setPen(lejant_yazi_renk)
-            painter.drawText(lejant_x + 18, lejant_y + 11, f"{hisse:<5} %{yuzde:4.1f}")
+            kutu_renk = QColor(renk)
+            if self.secili_hisse is not None and not secili_mi:
+                kutu_renk.setAlpha(110)
+            painter.setBrush(kutu_renk)
+            painter.setPen(QPen(merkez_yazi_renk if secili_mi else bg_renk, 1))
+            painter.drawRect(lejant_x, lejant_y + 1, 12, 12)
+
+            yazi_renk = QColor(lejant_yazi_renk)
+            if self.secili_hisse is not None and not secili_mi:
+                yazi_renk.setAlpha(135)
+            painter.setPen(yazi_renk)
+            onek = "▶ " if secili_mi else "  "
+            painter.drawText(lejant_x + 17, lejant_y + 12, f"{onek}{hisse:<5} %{yuzde:4.1f}")
             lejant_y += satir_yukseklik
+
+        painter.setPen(bos_yazi_renk)
+        painter.setFont(QFont("Segoe UI", 8))
+        ipucu = (
+            "Sıfırlamak için merkeze veya tekrar tıklayın"
+            if secili_dilim is not None
+            else "Hisseyi görmek için dilime veya isme tıklayın"
+        )
+        painter.drawText(QRectF(8, h - 19, w - 16, 16), Qt.AlignCenter, ipucu)
 
 
 class FiyatThread(QThread):
@@ -1884,7 +2024,6 @@ class DodniPortfoyApp(QMainWindow):
         hb.addWidget(self.btn_xl, 2)
         l3.addLayout(hb)
 
-        portfoy_icerik = QHBoxLayout()
         self.tablo = QTableWidget(0, 7)
         self.tablo.setAlternatingRowColors(True)
         self.tablo.verticalHeader().setVisible(False)
@@ -1900,11 +2039,7 @@ class DodniPortfoyApp(QMainWindow):
         self.tablo.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tablo.customContextMenuRequested.connect(self.tablo_sag_tik_menu)
 
-        self.pasta_grafik = DodniPastaGrafik()
-
-        portfoy_icerik.addWidget(self.tablo, 7)
-        portfoy_icerik.addWidget(self.pasta_grafik, 4)
-        l3.addLayout(portfoy_icerik)
+        l3.addWidget(self.tablo)
         orta.addWidget(g3, 4)
 
         sag = QVBoxLayout()
@@ -1939,7 +2074,7 @@ class DodniPortfoyApp(QMainWindow):
         l6.addWidget(QLabel("Başlangıç:"),0,0); l6.addWidget(self.dt1,0,1)
         l6.addWidget(QLabel("Bitiş:"),1,0); l6.addWidget(self.dt2,1,1)
         l6.addWidget(b_r1,2,0,1,2); l6.addWidget(b_r2,3,0,1,2); l6.addWidget(b_r3,4,0,1,2); l6.addWidget(self.lbl_rap,5,0,1,2)
-        alt.addWidget(g6, 1)
+        alt.addWidget(g6, 2)
 
         g7 = QGroupBox("İŞLEM & KASA GEÇMİŞİ (Hatalı kaydı silmek için üzerine SAĞ TIKLAYIN)")
         l7 = QVBoxLayout(g7)
@@ -1947,7 +2082,15 @@ class DodniPortfoyApp(QMainWindow):
         self.liste.setContextMenuPolicy(Qt.CustomContextMenu)
         self.liste.customContextMenuRequested.connect(self.gecmis_sag_tik_menu)
         l7.addWidget(self.liste)
-        alt.addWidget(g7, 3); ana.addLayout(alt)
+        alt.addWidget(g7, 5)
+
+        g8 = QGroupBox("PORTFÖY DAĞILIMI (Tıklanabilir)")
+        l8 = QVBoxLayout(g8)
+        l8.setContentsMargins(6, 6, 6, 6)
+        self.pasta_grafik = DodniPastaGrafik()
+        l8.addWidget(self.pasta_grafik)
+        alt.addWidget(g8, 4)
+        ana.addLayout(alt)
 
         self.lbl_uyari = QLabel(YASAL_UYARI)
         self.lbl_uyari.setWordWrap(True)
@@ -2392,7 +2535,7 @@ class DodniPortfoyApp(QMainWindow):
         self.tablo.resizeColumnsToContents()
         for col in range(self.tablo.columnCount()):
             genislik = self.tablo.columnWidth(col)
-            self.tablo.setColumnWidth(col, max(genislik + 16, 85))
+            self.tablo.setColumnWidth(col, max(genislik + 2, 72))
         self.tablo.setUpdatesEnabled(True)
 
         self.pasta_grafik.guncelle(pasta_verisi)

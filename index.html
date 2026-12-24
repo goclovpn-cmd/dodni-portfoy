@@ -93,9 +93,15 @@
   tr:active { background: rgba(0, 210, 255, 0.12); }
   .hisse-cell { color: var(--accent); font-weight: 800; }
   .chart-wrap { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center; }
-  canvas { max-width: 190px; max-height: 190px; }
+  canvas { max-width: 210px; max-height: 210px; cursor: pointer; }
   .legend { flex: 1; min-width: 130px; font-family: 'Consolas', monospace; font-size: 12px; }
-  .legend-item { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+  .legend-item {
+    display: flex; align-items: center; gap: 6px; margin-bottom: 4px;
+    padding: 4px 6px; border-radius: 4px; cursor: pointer;
+    border: 1px solid transparent; transition: background 0.15s;
+  }
+  .legend-item.selected { background: rgba(86, 180, 233, 0.18); border-color: var(--accent); font-weight: 800; }
+  body.light .legend-item.selected { background: rgba(0, 114, 178, 0.14); }
   .legend-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
   .hist-item {
     display: flex; justify-content: space-between; align-items: center; gap: 8px;
@@ -199,9 +205,10 @@
     <div class="card">
       <div class="card-title">Canlı Portföy Dağılımı</div>
       <div class="chart-wrap">
-        <canvas id="donutCanvas" width="190" height="190"></canvas>
+        <canvas id="donutCanvas" width="210" height="210"></canvas>
         <div class="legend" id="chartLegend"></div>
       </div>
+      <div id="chartHint" style="font-size:11px; color:var(--muted); margin-top:8px; text-align:center;">Dilime veya hisse adına dokunarak hangi hisse olduğunu görün.</div>
     </div>
   </div>
 
@@ -699,57 +706,142 @@ function render() {
   cizGrafik();
 }
 
+let seciliGrafikHisse = null;
+let _grafikDilimler = [];
+
+function grafikHisseSec(hisse) {
+  seciliGrafikHisse = (seciliGrafikHisse === hisse) ? null : hisse;
+  cizGrafik();
+}
+
 function cizGrafik() {
   const { pf } = hesapla();
   const canvas = document.getElementById("donutCanvas");
   const ctx = canvas.getContext("2d");
   const legend = document.getElementById("chartLegend");
+  const hint = document.getElementById("chartHint");
   const koyu = state.tema === "dark";
+  // Okabe–Ito tabanlı renk körlüğü dostu yüksek kontrastlı paletler
   const palet = koyu
-    ? ["#00d2ff", "#ffaa00", "#2ecc71", "#e74c3c", "#9b59b6", "#3498db", "#e67e22", "#1abc9c"]
-    : ["#0f4c81", "#d97706", "#15803d", "#dc2626", "#7c3aed", "#0284c7", "#ea580c", "#0d9488"];
+    ? ["#56B4E9", "#E69F00", "#CC79A7", "#F0E442", "#009E73", "#D55E00", "#0072B2", "#E5E7EB"]
+    : ["#0072B2", "#E69F00", "#AA3377", "#009E73", "#D55E00", "#56B4E9", "#B8860B", "#334155"];
 
+  const cx = 105, cy = 105, rDis = 86, rIc = 50;
   const veriler = Object.entries(pf)
     .filter(([, v]) => v.adet > 0)
     .map(([h, v]) => [h, (state.fiyatlar[h] ?? v.ort) * v.adet])
     .sort((a, b) => b[1] - a[1]);
 
+  if (seciliGrafikHisse && !veriler.some(([h]) => h === seciliGrafikHisse)) {
+    seciliGrafikHisse = null;
+  }
+
   ctx.clearRect(0, 0, canvas.width, canvas.height);
   legend.innerHTML = "";
+  _grafikDilimler = [];
   const toplam = veriler.reduce((s, x) => s + x[1], 0);
   if (toplam <= 0) {
-    ctx.fillStyle = koyu ? "#5c768d" : "#64748b";
+    ctx.fillStyle = koyu ? "#7f9bb3" : "#475569";
     ctx.font = "bold 12px Segoe UI"; ctx.textAlign = "center";
-    ctx.fillText("VERİ YOK", 95, 100);
+    ctx.fillText("VERİ YOK", cx, cy + 4);
+    if (hint) hint.textContent = "Dilime veya hisse adına dokunarak hangi hisse olduğunu görün.";
     return;
   }
 
   let start = -Math.PI / 2;
+  let cumDeg = 0;
   veriler.forEach(([h, val], i) => {
-    const slice = (val / toplam) * Math.PI * 2;
+    const spanDeg = (i === veriler.length - 1) ? (360 - cumDeg) : (val / toplam) * 360;
+    const slice = (spanDeg / 360) * Math.PI * 2;
     const color = palet[i % palet.length];
+    _grafikDilimler.push({
+      hisse: h, val, yuzde: (val / toplam) * 100,
+      basDeg: cumDeg, bitDeg: cumDeg + spanDeg,
+      start, slice, color
+    });
+    start += slice;
+    cumDeg += spanDeg;
+  });
+
+  // Önce seçili olmayan dilimleri, en son seçili dilimi çiz
+  let seciliDilim = null;
+  for (const d of _grafikDilimler) {
+    if (d.hisse === seciliGrafikHisse) {
+      seciliDilim = d;
+      continue;
+    }
+    ctx.save();
+    ctx.globalAlpha = seciliGrafikHisse ? 0.35 : 1;
     ctx.beginPath();
-    ctx.moveTo(95, 95);
-    ctx.arc(95, 95, 86, start, start + slice);
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, rDis, d.start, d.start + d.slice);
     ctx.closePath();
-    ctx.fillStyle = color;
+    ctx.fillStyle = d.color;
     ctx.fill();
     ctx.strokeStyle = koyu ? "#0d131a" : "#ffffff";
     ctx.lineWidth = 2;
     ctx.stroke();
-    start += slice;
+    ctx.restore();
+  }
 
-    if (i < 8) {
-      legend.innerHTML += `<div class="legend-item"><span class="legend-dot" style="background:${color}"></span><span>${escapeHtml(h)} <b>%${((val/toplam)*100).toFixed(1)}</b></span></div>`;
-    }
+  if (seciliDilim) {
+    const mid = seciliDilim.start + seciliDilim.slice / 2;
+    const ox = Math.cos(mid) * 6;
+    const oy = Math.sin(mid) * 6;
+    ctx.save();
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.moveTo(cx + ox, cy + oy);
+    ctx.arc(cx + ox, cy + oy, rDis, seciliDilim.start, seciliDilim.start + seciliDilim.slice);
+    ctx.closePath();
+    ctx.fillStyle = seciliDilim.color;
+    ctx.fill();
+    ctx.strokeStyle = koyu ? "#ffffff" : "#0f172a";
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Merkez daire
+  ctx.beginPath(); ctx.arc(cx, cy, rIc, 0, Math.PI * 2);
+  ctx.fillStyle = koyu ? "#0d131a" : "#ffffff"; ctx.fill();
+  ctx.strokeStyle = koyu ? "#56B4E9" : "#0072B2";
+  ctx.lineWidth = seciliDilim ? 1.5 : 1;
+  ctx.stroke();
+
+  ctx.textAlign = "center";
+  if (seciliDilim) {
+    ctx.fillStyle = koyu ? "#56B4E9" : "#0072B2";
+    ctx.font = "bold 12px Segoe UI";
+    ctx.fillText(seciliDilim.hisse, cx, cy - 16);
+    ctx.fillStyle = koyu ? "#eef5fc" : "#0f172a";
+    ctx.font = "bold 12px Consolas";
+    ctx.fillText(`%${seciliDilim.yuzde.toFixed(1)}`, cx, cy + 1);
+    ctx.fillStyle = koyu ? "#9cb6cc" : "#475569";
+    ctx.font = "bold 9px Consolas";
+    ctx.fillText(`${trPara(seciliDilim.val)} TL`, cx, cy + 16);
+  } else {
+    ctx.fillStyle = koyu ? "#eef5fc" : "#0f172a";
+    ctx.font = "bold 11px Consolas";
+    ctx.fillText("TOPLAM", cx, cy - 6);
+    ctx.fillText(trPara(toplam), cx, cy + 11);
+  }
+
+  // Tıklanabilir lejant
+  _grafikDilimler.slice(0, 8).forEach(d => {
+    const sel = d.hisse === seciliGrafikHisse;
+    const item = document.createElement("div");
+    item.className = "legend-item" + (sel ? " selected" : "");
+    item.onclick = () => grafikHisseSec(d.hisse);
+    item.innerHTML = `<span class="legend-dot" style="background:${d.color};${seciliGrafikHisse && !sel ? "opacity:0.45;" : ""}"></span><span${seciliGrafikHisse && !sel ? ' style="opacity:0.6;"' : ""}>${sel ? "▶ " : ""}${escapeHtml(d.hisse)} <b>%${d.yuzde.toFixed(1)}</b></span>`;
+    legend.appendChild(item);
   });
 
-  ctx.beginPath(); ctx.arc(95, 95, 50, 0, Math.PI * 2);
-  ctx.fillStyle = koyu ? "#0d131a" : "#ffffff"; ctx.fill();
-  ctx.fillStyle = koyu ? "#e2eef7" : "#0f172a";
-  ctx.font = "bold 11px Consolas"; ctx.textAlign = "center";
-  ctx.fillText("TOPLAM", 95, 89);
-  ctx.fillText(trPara(toplam), 95, 106);
+  if (hint) {
+    hint.textContent = seciliDilim
+      ? `Seçili: ${seciliDilim.hisse} (%${seciliDilim.yuzde.toFixed(1)} — ${trPara(seciliDilim.val)} TL) • Sıfırlamak için merkeze dokunun.`
+      : "Dilime veya hisse adına dokunarak hangi hisse olduğunu görün.";
+  }
 }
 
 function oranKaydet() {
@@ -1433,6 +1525,21 @@ document.getElementById("dt1").value = `${birAyOnce.getFullYear()}-${String(birA
 document.getElementById("dt2").value = bugunISO();
 bulutButonGuncelle();
 temaUygula();
+document.getElementById("donutCanvas").addEventListener("click", (e) => {
+  if (!_grafikDilimler.length) return;
+  const canvas = e.currentTarget;
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  const dx = x - 105, dy = y - 105;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 50) { seciliGrafikHisse = null; cizGrafik(); return; }
+  if (dist <= 95) {
+    const aci = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+    const bulunan = _grafikDilimler.find(d => aci >= d.basDeg && aci < d.bitDeg) || _grafikDilimler[_grafikDilimler.length - 1];
+    if (bulunan) grafikHisseSec(bulunan.hisse);
+  }
+});
 render();
 if (sbSession?.access_token) {
   setTimeout(() => bulutCek(true), 800);
